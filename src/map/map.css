@@ -1,0 +1,329 @@
+/* 诗词地图（mp- 前缀；字与色沿用概念图 09–12）
+ * Safari：大元素上不用 filter / backdrop-filter / clip-path / mask；印与字是小元素，只用 mix-blend-mode。 */
+#map-layer { position: fixed; inset: 0; display: none; opacity: 0; transition: opacity .5s ease; }
+#map-layer.on { display: block; opacity: 1; animation: mp-in .6s ease; }
+@keyframes mp-in { from { opacity: 0; } to { opacity: 1; } }
+.mp { background: #cdbf9f; overflow: hidden; overflow: clip; touch-action: none; cursor: default; color: #2b241e; }
+/* 诗笺短暂占用左上角时，避免全局切换器盖住正文。 */
+body:has(.mp.on.covers-lens) .lens-sw.ls-map {visibility:hidden;}
+.mp.grab { cursor: grabbing; }
+.mp .mp-cv { position: absolute; left: 0; top: 0; display: block; }
+.mp .mp-geo, .mp .mp-marks { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
+.mp .mp-ui { position: absolute; inset: 0; pointer-events: none; z-index: 10; }
+.mp .mp-ui > * { pointer-events: auto; }
+
+/* ── 印 ── */
+.mp .mk { position: absolute; left: 0; top: 0; will-change: transform; }
+.mp .mk .sl { position: absolute; mix-blend-mode: multiply; pointer-events: auto; cursor: pointer; transform-origin: 50% 50%; transition: filter 0s; }
+.mp .mk .sl.sh { pointer-events: none; }
+.mp .mk .ring { position: absolute; border-radius: 50%; border: 1px dashed rgba(168,64,44,.6); pointer-events: none; }
+.mp .mk .selring { position: absolute; left: -24px; top: -24px; width: 48px; height: 48px; border-radius: 50%; border: 1.4px solid rgba(163,65,46,.7); opacity: 0; transform: scale(.7); transition: opacity .35s, transform .45s var(--ease); pointer-events: none; mix-blend-mode: multiply; }
+.mp .mk.on .selring { opacity: 1; transform: none; }
+.mp .mk.on { z-index: 3; }
+
+/* ── 印旁文字 ── */
+.mp .lb { position: absolute; left: 0; top: 0; white-space: nowrap; pointer-events: none; }
+.mp .lb .in { transition: opacity .35s ease; mix-blend-mode: multiply; }
+.mp .lb .nm, .mp .lb .rp { transition: opacity .35s ease; }
+.mp .lb.min .rp, .mp .lb.min .fl { opacity: 0; }
+.mp .lb.off .in { opacity: 0; }
+.mp .lb .nm { font-family: var(--kai); color: #231b15; pointer-events: auto; cursor: pointer; display: inline-block; }
+.mp .lb .nm:hover { color: #7a2a1c; }
+.mp .lb .nm.t1, .mp .lb .nm.t2 { font-size: 20px; letter-spacing: .18em; }
+.mp .lb .nm.t3 { font-size: 16px; letter-spacing: .18em; }
+.mp .lb .nm i { font-style: normal; font-family: var(--song); font-size: 10px; letter-spacing: .15em; color: #8a3a28; margin-left: 6px; }
+.mp .lb .rp { display: block; margin-top: 4px; font-family: var(--song); font-size: 11px; letter-spacing: .1em; color: #5d4e3c; }
+.mp .lb .rp b { font-weight: 400; color: #3a2f25; }
+.mp .lb .rp .q { color: #8a5a48; }
+.mp .lb .nm.enc { font-size: 14px; letter-spacing: .15em; color: #8a3a28; }
+.mp .lb .rp.enc { font-size: 10px; letter-spacing: .2em; color: #8a5a48; margin-top: 2px; }
+.mp .lb .nm.c2 { font-size: 22px; letter-spacing: .2em; }
+.mp .lb .nm small { font-family: var(--song); font-size: 10px; letter-spacing: .15em; color: #8a3a28; margin-left: 6px; }
+.mp .lb .nm.s2 { font-size: 15px; letter-spacing: .12em; color: #2c241d; }
+.mp .lb.near.l2 .rp { font-size: 10.5px; letter-spacing: .06em; margin-top: 2px; }
+.mp .lb .nm.c3 { font-size: 17px; letter-spacing: .14em; color: #2a221b; }
+.mp .lb .nm em { font-style: normal; font-family: var(--song); font-size: 10px; letter-spacing: .1em; color: #a3412e; margin-left: 8px; border: 1px solid rgba(163,65,46,.5); padding: 0 3px 1px; vertical-align: 2px; }
+.mp .lb.near.l3 .rp { font-size: 11px; letter-spacing: .06em; margin-top: 3px; }
+.mp .lb .fl { display: block; font-family: var(--kai); font-size: 13.5px; letter-spacing: .1em; color: #3f3428; margin-top: 2px; transition: opacity .35s ease; }
+
+/* ── 山水之名 ── */
+.mp .gl { position: absolute; left: 0; top: 0; white-space: nowrap; mix-blend-mode: multiply; will-change: transform; }
+.mp .gl.sea { font-family: var(--kai); font-size: 22px; letter-spacing: 1em; color: rgba(50,80,95,.45); }
+.mp .gl.v { text-align: center; line-height: 1.9; }
+.mp .gl.sea.v { line-height: 2.2; }
+.mp .gl.geo { font-family: var(--kai); font-size: 14px; letter-spacing: .5em; color: rgba(55,85,100,.7); }
+.mp .gl.geo.big { font-size: 18px; }
+.mp .gl.geo.c { font-size: 15px; color: rgba(50,82,98,.75); }
+.mp .gl.geo.c.s { font-size: 13px; letter-spacing: .35em; }
+.mp .gl.mtn { font-family: var(--kai); font-size: 12px; letter-spacing: .3em; color: rgba(60,80,60,.75); }
+.mp .gl.dune {font:13px var(--map-kai);letter-spacing:.38em;color:#885830ad;}
+.mp .gl.mtn.c { font-size: 14px; letter-spacing: .4em; color: rgba(58,80,58,.8); }
+.mp .gl.old { font-family: var(--song); font-size: 10.5px; letter-spacing: .12em; color: #6a5a46; }
+.mp .gl.farlab { font-family: var(--song); font-size: 10.5px; color: #8a3a28; letter-spacing: .1em; }
+.mp .boxlab { position: absolute; left: 0; top: 0; white-space: nowrap; pointer-events: auto; font-family: var(--song); font-size: 11px; letter-spacing: .2em; color: #8a3a28; padding: 3px 2px; mix-blend-mode: multiply; transition: color .3s; }
+.mp .boxlab:hover { color: #5a1a0e; }
+
+/* ── 城边一笺 ── */
+/* 城名与地印同属图面。小屏把题签移到城下方的留白。 */
+.mp .mp-city-seal {position:absolute;left:0;top:0;display:flex;flex-direction:row-reverse;align-items:flex-start;gap:13px;pointer-events:none;padding:9px;white-space:nowrap;color:#432f20;text-shadow:0 0 4px #e8d6b5;}
+.mp .mp-city-seal.live {pointer-events:auto;}
+.mp .mp-city-seal b {writing-mode:vertical-rl;font:clamp(34px,3.4vw,62px)/1.15 var(--xingkai);letter-spacing:.17em;}
+.mp .mp-city-seal span {writing-mode:vertical-rl;font:14px/1.4 var(--song);letter-spacing:.23em;color:#735337;}
+.mp .mp-city-seal i {background:#963b2afa;border-radius:1px;padding:2px 3px;text-shadow:none;color:#ebdcba;font:16px var(--li);transform:rotate(-4deg);}
+.mp .mp-city-seal:hover b {color:#893322;}
+@media(max-width:790px) and (orientation:portrait){
+  .mp .mp-city-seal {flex-direction:row;align-items:center;}
+  .mp .mp-city-seal b,.mp .mp-city-seal span {writing-mode:horizontal-tb;}
+}
+
+/* ── 诗笺 ── */
+/* 同一阅读器切换到全屏画册时，纸笺坐标不再生效。 */
+.mp .mc { position: absolute; left: 0; top: 0; transform: var(--paper-position,none); padding: 22px 20px 38px 22px; opacity: 0; transition: opacity .3s ease; box-shadow: 0 10px 24px rgba(40,28,16,.32), 0 1px 3px rgba(40,28,16,.25); will-change: transform; cursor: default; }
+.mp .mc.in { opacity: 1; }
+.mp .mc-paper { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.mp .mc-v { position: relative; writing-mode: vertical-rl; color: #231c16; }
+.mp .mc-v > div { display: block; }
+.mp .mc-hd { font-family: var(--map-kai); font-size: 20px; letter-spacing: 5px; color: #231c16; line-height: var(--cell); }
+.mp .mc-hd small { display:block; width:var(--cell); font:10.5px/var(--cell) var(--song); letter-spacing:2px; color:#8a3a28; padding:0 2px; }
+.mp .mc-g { font-family: var(--kai); font-size: 13px; letter-spacing: 4px; color: #8a3a28; margin-left: 6px; padding-top: 2px; border-right: 1px solid rgba(163,65,46,.25); padding-right: 8px; margin-right: 4px; line-height: 20px; }
+.mp .mc-p > div { display: block; }
+.mp .mc-p .tt { font-family: var(--map-kai); font-size: 16px; letter-spacing: 3px; line-height: var(--cell); }
+.mp .mc-p .t.go { color: #7a2a1c; cursor: pointer; }
+.mp .mc-p .t.go:hover { color: #a3412e; }
+.mp .mc-p .au { display: inline-block; font-family: var(--map-kai); font-size: 11px; letter-spacing: 3px; color: #6d5d49; margin-top: 10px; cursor: pointer; }
+.mp .mc-p .au:hover { color: #a3412e; }
+.mp .mc-p .fl { font-family: var(--map-kai); font-size: 15px; letter-spacing: 4px; line-height: var(--cell); color: #3a2f25; }
+.mp .mc-p .ln { font-family: var(--map-kai); font-size: 15.5px; letter-spacing: 4px; line-height: 25px; color: #231c16; }
+.mp .mc-p .hl { color: #a3412e; }
+.mp .mc-p .nt { font-family: var(--song); font-size: 10.5px; letter-spacing: 2px; line-height: var(--cell); color: #7a6a55; white-space: normal; }
+.mp .mc-ft { position: absolute; left: 16px; right: 16px; bottom: 10px; display: flex; justify-content: space-between; align-items: baseline; gap: 16px; font-family: var(--song); font-size: 10px; letter-spacing: 2px; color: #8a3a28; white-space: nowrap; }
+.mp .mc-ft .act { font-family: var(--song); font-size: 11px; letter-spacing: 3px; color: #7a2a1c; border-bottom: 1px solid rgba(163,65,46,.4); padding: 0 0 1px; }
+.mp .mc-ft .act:hover { color: #a3412e; }
+.mp .mc-x { position: absolute; right: 6px; top: 2px; font-size: 16px; color: #8a7a64; padding: 2px 6px; }
+.mp .mc-x:hover { color: #3a2f25; }
+
+/* ── 界面 ── */
+.mp .mp-title { position: absolute; left: 50px; top: 44px; font-family: var(--kai); font-size: 15px; letter-spacing: .6em; color: #3b3128; pointer-events: none; white-space: nowrap; }
+.mp .mp-title small { font-family: var(--song); font-size: 11px; letter-spacing: .3em; color: #6d604e; margin-left: .6em; }
+.mp .mp-legend { position: absolute; left: 50px; top: 116px; font-size: 11px; color: #4d4234; letter-spacing: .12em; line-height: 2.2; pointer-events: none; }
+.mp .mp-legend span { position: relative; display: inline-block; vertical-align: middle; width: 22px; height: 18px; margin-right: 10px; }
+.mp .mp-legend canvas { position: absolute; mix-blend-mode: multiply; }
+.mp .mp-zoom { position: absolute; left: 44px; bottom: 38px; font-size: 12px; color: #4d4234; letter-spacing: .2em; display: flex; align-items: center; gap: 12px; }
+.mp .mp-zoom button { letter-spacing: .2em; color: #4d4234; }
+.mp .mp-zoom button:hover { color: #7a2a1c; }
+.mp .mp-zoom i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; border: 1px solid #4d4234; cursor: pointer; transition: background .3s; }
+.mp .mp-zoom i:hover { background: rgba(77,66,52,.35); }
+.mp .mp-zoom i.on { background: #4d4234; }
+.mp .mp-zoom em { display: inline-block; width: 40px; height: 1px; background: rgba(60,48,36,.4); }
+.mp .mp-hint { position: absolute; right: 48px; bottom: 40px; font-family: var(--song); font-size: 11px; letter-spacing: .3em; color: rgba(77,66,52,.6); pointer-events: none; }
+
+/* 图上只留一行小字，菜单、题咏与行迹仍落在同色纸笺上。 */
+.mp [hidden] {display:none!important;}
+.mp button:focus-visible,.mp .mk:focus-visible .sl {outline:1px solid var(--zhu);outline-offset:4px;}
+.mp .lb.off .nm {pointer-events:none;}
+.mp .mp-paper {background:#ebe1c9 var(--map-paper);box-shadow:0 9px 23px #281c1040,0 1px 3px #281c1030;}
+.mp .mp-loading {position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font:18px var(--kai);letter-spacing:.3em;}
+.mp .mp-top {position:absolute;top:39px;right:48px;display:flex;align-items:center;gap:21px;font-size:13px;color:#49392b;}
+.mp .mp-top button {letter-spacing:.22em;padding:5px 0;border-bottom:1px solid transparent;}
+.mp .mp-top i {width:1px;height:12px;background:#6d5d4978;}
+.mp .mp-top button.on,.mp .mp-top button:hover {color:#862e1b;border-color:#862e1b88;}
+.mp .mp-legend button,.mp .mp-recall {pointer-events:auto;color:#863829;font:12px var(--song);letter-spacing:.17em;}
+.mp .mp-recall {position:absolute;bottom:74px;left:50%;transform:translateX(-50%);padding:12px 21px;z-index:4;}
+.mp .mp-menu {position:absolute;right:48px;top:81px;width:min(358px,94vw);padding:18px 23px;z-index:8;font-size:13px;letter-spacing:.15em;}
+.mp .mp-menu input {border:none;background:none;border-bottom:1px solid #83694c69;color:#2b241e;padding:12px 0 8px;width:100%;font:16px var(--kai);letter-spacing:.12em;outline:none;margin-bottom:8px;user-select:text;}
+.mp .mp-menu input:focus {border-color:#8a3a28;}
+.mp .mp-menu input::placeholder {color:#82745e;}
+.mp .mp-regions {display:flex;flex-wrap:wrap;align-items:center;gap:8px clamp(12px,4vw,20px);color:#813821;}
+.mp .mp-menu span,.mp .mp-menu small {margin-left:auto;font-size:11px;letter-spacing:.08em;color:#6d5d49;}
+.mp .mp-results,.mp .mc-scroll,.mp .ms-src,.mp .mt-sheet {overflow:auto;touch-action:pan-x pan-y;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#95654e6b transparent;}
+.mp .mp-results {max-height:min(45vh,350px);}
+.mp .mp-results button {display:flex;align-items:baseline;gap:6px;width:100%;padding:8px 3px;text-align:left;}
+.mp .mp-results b {font:15px var(--kai);letter-spacing:.08em;flex:1;}
+.mp .mp-ways {display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:6px 0 17px;}
+.mp .mp-ways button {font:16px var(--kai);letter-spacing:.2em;}
+.mp .mp-menu button:hover,.mp .mc button:hover,.mp .mt-ctrl button:hover:hover,.mp .mp-legend button:hover {color:#a3412e;}
+.mp button:disabled {opacity:.35;cursor:default;}
+
+/* 竖排长卷从右起读，收卷与返回保留卷中位置。 */
+.mp .mc {padding:27px 25px 44px;max-width:calc(100vw - 24px);background:#ebe1c9;z-index:3;}
+.mp .mc-content {position:relative;}
+/* 用整列作为纸笺的宽度与横向滚动单位，停下时左右两端都能读完。 */
+.mp .mc-v {--cell:32px;height:clamp(124px,36vh,244px);margin-left:auto;
+  max-width:min(644px,100vw - 76px);max-width:round(down,min(644px,100vw - 76px),var(--cell));scroll-snap-type:x mandatory;}
+@media(max-width:500px){.mp .mc-v {--cell:30px;}}
+.mp .mc-scroll {overflow-y:hidden;overflow-x:auto;touch-action:pan-x;user-select:text;}
+.mp .mc-read,.mp .mc-read .mc-v {width:max-content;}
+.mp .mc-read .mc-content {max-width:min(640px,100vw - 76px);}
+/* 异步正文到达后才按全部列的宽度定笺宽，避免沿用载入时的窄笺。 */
+.mp .mc-read .mc-content:has(.ln) {width:max-content;}
+.mp .mc-read .mc-v {height:clamp(138px,39vh,292px);max-width:round(down,100%,var(--cell));}
+.mp .mc-read .mc-hd {font-size:19px;letter-spacing:4px;}
+.mp .mc-p .tt button,.mp .mc-v .hl,.mp .mc-hd .au {writing-mode:vertical-rl;letter-spacing:inherit;text-align:left;vertical-align:top;}
+.mp .mc-p .tt .go {max-height:100%;}
+/* 纸笺仍按竖排自动折列。每个字用横排字形占一格，保持地名链接和正文同轴。 */
+.mp .mc-v .mv-char {display:inline-block;writing-mode:horizontal-tb;width:var(--cell);line-height:1.19;
+  white-space:pre;letter-spacing:0;text-align:center;vertical-align:top;scroll-snap-align:start none;}
+.mp .mc-v .au .mv-char {line-height:1.25;}
+.mp .mc-v .tt .go .mv-char {border-left:1px solid rgba(163,65,46,.45);}
+.mp .mc-p .tt .au,.mp .mc-hd .au {font:12px/var(--cell) var(--map-kai);white-space:nowrap;letter-spacing:3px;color:#715645;display:block;margin:8px 0;}
+.mp .mc-preview .mc-v {writing-mode:vertical-lr;--cell:27px;min-width:min(243px,100vw - 76px);}
+.mp .mc-read .mc-content,.mp .mc-preview .mc-content:has(.mc-near) {min-width:min(383px,100vw - 76px);}
+.mp .mc-near button {color:#883922;}
+.mp .mc-near,.mp .ms-src,.mp .ms-links {font:11px/1.85 var(--song);letter-spacing:.07em;color:#675443;margin-top:11px;}
+.mp .ms-links {color:#776451;}
+.mp .ms-links button {color:#883922;margin:0 7px;}
+.mp .ms-src {max-width:min(475px,78vw);max-height:70px;user-select:text;}
+.mp .mc-p.ms-lines .ln {font-size:18px;line-height:var(--cell);letter-spacing:.19em;}
+.mp .mc-p .hl {box-shadow:inset 1px 0 rgba(163,65,46,.35);line-height:var(--cell);}
+.mp .mc-ft {bottom:-30px;left:0;right:0;gap:8px;font-size:11px;letter-spacing:.07em;}
+.mp .mc-ft button {font-size:12px;letter-spacing:.09em;}
+.mp .mc-ft .act {font-size:12px;letter-spacing:.12em;}
+.mp .mr-head,.mp .ms-top {display:flex;align-items:baseline;gap:14px;font:12px var(--song);letter-spacing:.1em;color:#715746;margin-bottom:16px;}
+.mp .mr-head b {font:18px var(--kai);color:#322317;letter-spacing:.18em;}
+.mp .mr-head button,.mp .ms-top small {margin-left:auto;}
+.mp .mr-head button,.mp .ms-top button {color:#893626;}
+
+/* 行迹随图平移，纸笺独立翻程。 */
+.mp .mt-path {pointer-events:none;position:absolute;inset:0;}
+.mp .mt-stop,.mp .mt-sheet {position:absolute;pointer-events:auto;}
+.mp .mt-stop {top:0;left:0;color:#594134;text-align:left;font:16px var(--kai);letter-spacing:.13em;white-space:nowrap;}
+.mp .mt-stop i {display:block;position:absolute;left:-5px;top:-5px;width:10px;height:10px;background:#91432c;opacity:.68;}
+.mp .mt-stop span {position:absolute;left:16px;top:-11px;text-shadow:0 1px 2px #eee1c5;}
+.mp .mt-stop.here {color:#7a2a1c;font-size:20px;}
+.mp .mt-stop.here i {opacity:1;outline:1px solid #91432c;outline-offset:4px;}
+.mp .mt-sheet {width:min(540px,93vw);bottom:80px;left:50%;transform:translateX(-50%);z-index:2;max-height:36vh;padding:21px 28px;letter-spacing:.1em;color:#533d2c;}
+.mp .mt-head,.mp .mt-ctrl {font-size:12px;}
+.mp .mt-head button,.mp .mt-head b {font:18px var(--kai);letter-spacing:.2em;color:#7a2a1c;}
+.mp .mt-sheet p {font:16px/1.88 var(--kai);padding:10px 0 13px;}
+.mp .mt-ctrl {display:flex;align-items:center;justify-content:space-between;color:#893626;}
+.mp .mt-source {font-size:11px;line-height:1.7;padding-top:8px;color:#6d5d49;}
+@media(max-width:790px) {
+  .mp .mp-top {top:109px;right:16px;gap:12px;font-size:12px;}
+  .mp .mp-menu {top:143px;right:12px;}
+  .mp .mp-title {left:22px;top:37px;}
+  .mp .mp-legend {top:150px;left:22px;}
+  .mp .mp-zoom {bottom:26px;left:22px;}
+  .mp .mp-hint {display:none;}
+  .mp .mc-ft,.mp .mc-ft .act,.mp .mc-ft button {font-size:11px;gap:5px;letter-spacing:0;}
+  .mp .mt-sheet {bottom:58px;padding:20px 14px;}
+}
+
+
+.mp .lb.left .in {text-align:right;}
+.mp .lb .nm,.mp .lb .fl,.mp .lb .rp,.mp .mp-top,.mp .mp-title {
+  text-shadow:0 0 3px #e6d8b9,0 0 6px #e6d8b988;
+}
+.mp .mr-head i {font-style:normal;}
+.mp .mr-head input {margin-left:auto;width:156px;padding:3px 0;font:12px var(--song);letter-spacing:.1em;color:#582f22;user-select:text;background:none;outline:none;border:none;border-bottom:1px solid #8964496b;}
+.mp .mr-head input:focus {border-color:#983c26;}
+.mp .mr-head input::placeholder {color:#887863;}
+.mp .mr-empty {margin:auto;font:16px var(--kai);color:#776451;letter-spacing:.12em;}
+.mp .ms-top [data-site] {letter-spacing:.14em;}
+@media (max-width:600px) {
+  .mp .mr-head {flex-wrap:wrap;gap:8px;}
+  .mp .mr-head input {order:3;width:100%;}
+  .mp .mp-recall {white-space:nowrap;max-width:96vw;padding:10px;}
+}
+
+
+/* 城图优先读地名，题句随阅览意图浮现。 */
+.mp .lb.near.l3 .fl {font:14px/1.6 var(--kai);color:#504334;letter-spacing:.12em;pointer-events:none;}
+.mp .lb.near.l3 .nm {letter-spacing:.18em;}
+.mp .lb.near.l3 .in {mix-blend-mode:normal;}
+.mp .lb.near.l3 :is(.nm,.fl),.mp .mp-city-tools button {text-shadow:0 0 2px #eddcb7,0 0 4px #ebdbb9,0 0 7px #dfcfad;}
+.mp:has(.mp-city-tools:not([hidden])) .mp-hint {display:none;}
+.mp .mp-title,.mp .mp-top,.mp .mp-city-tools {isolation:isolate;}
+.mp :is(.mp-title,.mp-top,.mp-city-tools)::before {content:'';position:absolute;inset:-12px -16px;background:radial-gradient(ellipse,#d9c7a4a8,transparent 73%);z-index:-1;pointer-events:none;}
+.mp .lb.vertical .nm {width:15px;font-size:14px;line-height:15px;letter-spacing:0;
+  text-align:center;white-space:normal;word-break:break-all;}
+.mp .mp-soft:not(.on,:hover,:focus-visible) {opacity:.54;}
+.mp .mp-city-tools {position:absolute;top:77px;left:180px;display:flex;align-items:baseline;gap:21px;font:12px/1.6 var(--song);color:#733525;}
+.mp .mp-districts button,.mp .mp-era-clear {letter-spacing:.16em;color:#7b3325;}
+.mp .mp-districts button {border-bottom:1px solid #894d3959;}
+.mp .mp-districts button:hover,.mp .mp-era-clear:hover {color:#ad3923;}
+.mp :is(.mp-city-tools,.mp-districts)[hidden] {display:none;}
+.mp .mc-origin {margin:0 24px 16px 0;font:13px var(--kai);color:#863829;}
+.mp .mc-about {margin:0 2px 19px;font:13px/1.85 var(--kai);letter-spacing:.06em;color:#564633;border-bottom:1px solid #826b4933;padding:0 0 10px;max-width:317px;}
+.mp .mc-preview .mc-content:has(.mc-about){min-width:min(296px,100vw - 76px);}
+.mp .mc-preview .mc-about+.mc-v {height:clamp(150px,24vh,182px);width:351px;}
+.mp .mc-preview .mc-about+.mc-v .mc-p .fl {font-size:17px;}
+.mp .mc-actions,.mp .mr-eras {display:flex;gap:22px;align-items:baseline;color:#873d2d;font:13px/1.65 var(--song);}
+.mp .mc-actions {margin-top:18px;border-top:1px solid #826b4933;padding-top:11px;}
+.mp .mc-actions button,.mp .mr-eras button {letter-spacing:.18em;}
+.mp .mr-eras {font-size:12px;margin-bottom:14px;}
+.mp .mr-eras button {color:#665749;padding-bottom:3px;}
+.mp .mr-eras button[aria-pressed=true] {color:#933a26;border-bottom:1px solid #8a4733;}
+.mp .mc-pair-list {width:min(332px,100vw - 76px);display:flex;justify-content:space-between;gap:8px;padding:3px 0 4px;}
+.mp .mc-pair-item {display:flex;flex-direction:column;align-items:center;color:#594831;letter-spacing:.07em;flex:1;}
+.mp .mc-pair-item b {width:1.65em;font:20px/1.27 var(--kai);min-height:192px;color:#422f21;}
+.mp .mc-pair-item:hover b,.mp .mc-pair-item:focus-visible b {color:var(--zhu);}
+.mp .mc-pair-item small {font:12px/1.9 var(--map-kai);color:#91402f;}
+.mp .mc-pair-item span {font:13px/1.7 var(--kai);}
+.mp .mc {max-height:calc(100dvh - 28px);overflow-y:auto;overscroll-behavior:contain;}
+.mp .mc-ft {position:static;margin-top:18px;flex-wrap:wrap;}
+.mp .mc {padding-bottom:20px;}
+.mp .mc-read .ms-top {flex-wrap:wrap;gap:4px 15px;}
+.mp .mc-read .mc-v:has(.ln:nth-child(1)):not(:has(.ln:nth-child(9))) {height:clamp(165px,30vh,224px);}
+.mp .mc-pair .ms-top {justify-content:space-between;}
+.mp .mc-x {padding:5px 8px;}
+.mp .mp-recall {font:14px var(--kai);}
+.mp .mp-return {position:absolute;bottom:72px;left:50%;transform:translateX(-50%);display:flex;align-items:center;max-width:98vw;white-space:nowrap;z-index:5;}
+.mp .mp-return[hidden] {display:none;}
+.mp .mp-return .mp-recall {position:static;transform:none;}
+.mp .mp-visit {font:14px var(--kai);padding:0 16px;line-height:1.2;border-left:1px solid #8d603b66;color:#873d2d;}
+@media(max-width:790px){
+  .mp .mp-city-tools {left:157px;top:78px;gap:12px;font-size:12px;}
+  .mp .mp-top {right:22px;}
+  .mp .mp-era-clear {position:absolute;right:0;bottom:32px;}
+  .mp .mc-v .mc-p .tt button {letter-spacing:.13em;}
+  .mp .mc-about {font-size:13px;line-height:1.8;}
+  .mp .mc-actions {font-size:13px;}
+  .mp .mc-ft button,.mp .mc-ft .act {font-size:12px;min-height:25px;}
+  .mp .mc {padding-bottom:12px;}
+  .mp .mc-pair-item b {font-size:18px;min-height:173px;}
+  .mp .gl.geo.c,.mp .gl.geo.c.s {font-size:12px;}
+}
+@media(max-width:600px){
+  body:has(.mp.on) .lens-sw.ls-map {left:22px;}
+  .mp .mp-city-tools {right:17px;left:auto;}
+  .mp .mp-title small {letter-spacing:.13em;}
+  .mp .mp-top {right:auto;left:22px;}
+  .mp .mc-pair-item span {font-size:12px;}
+  .mp .mc {touch-action:pan-x pan-y;}
+  .mp .mr-head input {font-size:16px;}
+}
+@media(max-width:360px){
+  .mp .mp-top {gap:9px;}
+  .mp .mp-top button {letter-spacing:.14em;}
+}
+@media(max-height:550px){
+  .mp .mc {padding-top:20px;}
+  .mp .mc .mc-v,.mp .mc-preview .mc-about+.mc-v {height:134px;}
+  .mp .mc-read .mc-v:has(.ln:nth-child(1)):not(:has(.ln:nth-child(9))) {height:160px;}
+  .mp .mc-actions,.mp .mc-ft {margin-top:9px;}
+  .mp .mc-about {margin-bottom:10px;padding:0;}
+}
+@media(max-width:790px),(max-height:640px) and (orientation:landscape){
+  .mp .lb.near.l3 .nm {font-size:14px;letter-spacing:.05em;line-height:16px;vertical-align:top;}
+  .mp .lb.near.l3.vertical .nm {line-height:15px;letter-spacing:0;}
+}
+/* 手机横屏用上下两行安放常驻操作，整城留在中间。 */
+@media(max-height:640px) and (orientation:landscape){
+  body:has(.mp.on) .lens-sw.ls-map {top:8px;left:15px;}
+  .mp .mp-top {top:7px;right:15px;left:auto;gap:clamp(7px,2vw,18px);font-size:12px;}
+  .mp .mp-title,.mp .mp-hint {display:none;}
+  .mp .mp-legend {top:43px;left:15px;}
+  .mp .mp-menu {top:41px;right:12px;max-height:calc(100dvh - 50px);overflow:auto;overscroll-behavior:contain;}
+  .mp .mp-zoom {bottom:12px;left:15px;gap:5px;}
+  .mp .mp-zoom em {width:16px;}
+  .mp .mp-city-tools {top:auto;bottom:10px;left:auto;right:15px;}
+  .mp .mp-city-seal {flex-direction:row;align-items:center;gap:8px;padding:2px 5px;}
+  .mp .mp-city-seal b,.mp .mp-city-seal span {writing-mode:horizontal-tb;}
+  .mp .mp-city-seal b {font-size:23px;}
+  .mp .mp-city-seal span {font-size:12px;}
+}
+@media(max-height:640px) and (orientation:landscape) and (max-width:555px){
+  .mp .mp-zoom em,.mp .mp-city-seal span {display:none;}
+  .mp .mp-zoom {gap:6px;}
+  .mp .mp-top {gap:7px;}
+}

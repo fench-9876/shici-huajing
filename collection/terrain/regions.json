@@ -1,0 +1,6 @@
+{
+  "region": {"route":"jiangnan","name":"江南","title":"江南 · 大江下游","center":[119.6,31.234],"zoom":7.7,"bounds":[116.9,32.55,122.3,29.92]},
+  "guanzhong": {"route":"guanzhong","name":"关中","title":"关中 · 渭水","center":[109.52,34.37],"zoom":7.2,"bounds":[106.85,35.55,112.2,33.2]},
+  "hexi": {"route":"hexi","name":"河西","title":"河西走廊","center":[98.27,39.25],"zoom":3.85,"bounds":[93.2,41.36,103.4,37.16],
+    "highlights":["shazhou","yangguan","yumen","jiuquan","zhangye","liangzhou","qilian","qinghai"]}
+}

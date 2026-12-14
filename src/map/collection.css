@@ -1,0 +1,65 @@
+/* 以画幅为单位排目录，保留原画边缘。目录只使用缩图。 */
+.mp .mp-collection {
+  --pad:clamp(18px,3.4vw,54px);--red:#903924;
+  position:fixed;inset:0;margin:auto;border:0;color:#38291d;
+  width:min(1392px,92vw);height:min(1000px,90dvh);max-width:none;max-height:none;
+  padding:0;overflow:hidden;font-family:var(--map-song);
+}
+.mp-collection::backdrop {background:#2b211a75;}
+.mp-collection[open] {display:grid;grid-template-rows:auto minmax(0,1fr);animation:mp-in .3s ease-out;}
+.mp-collection header,.mp-collection nav,.mp-sites {display:flex;align-items:center;}
+.mp-collection header {margin:0 var(--pad);padding:clamp(12px,2.8dvh,30px) 0 16px;border-bottom:1px solid #8f69443d;gap:clamp(16px,1.7vw,28px);}
+.mp-collection header strong {font:27px/1.4 var(--map-kai);letter-spacing:.18em;}
+.mp-collection nav {gap:clamp(13px,1.6vw,27px);margin-right:auto;}
+.mp-collection header button {font:15px/2.1 var(--map-kai);letter-spacing:.13em;border-bottom:1px solid transparent;}
+.mp-collection header [aria-pressed=true] {color:var(--red);border-color:currentColor;}
+.mp-collection header span {font:13px/1.65 var(--map-song);letter-spacing:.08em;color:#705c48;}
+.mp-collection header [data-real] {font-size:14px;}
+.mp-collection header [data-real]::before {content:"";display:inline-block;width:8px;height:8px;border:1px solid #896248;transform:rotate(45deg);margin:0 10px 1px 0;}
+.mp-collection header [data-real][aria-pressed=true] {border-color:transparent;}
+.mp-collection header [data-real][aria-pressed=true]::before {background:var(--red);}
+.mp-collection header [data-close] {font:25px/1 var(--song);letter-spacing:0;color:#755d47;padding:4px 0 4px 6px;}
+.mp-collection button:hover {color:var(--red);}
+.mp-sheets {
+  overflow:auto;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:thin;scrollbar-color:#83594270 transparent;
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-content:start;
+  padding:clamp(20px,3dvh,36px) var(--pad) var(--pad);gap:clamp(24px,3.6dvh,46px) clamp(20px,2vw,36px);
+}
+.mp-sheets article {min-width:0;}
+.mp-tile {display:block;width:100%;background:#d3c3a3;box-shadow:0 0 0 1px #62472e20;transition:box-shadow .25s;}
+.mp-tile img {display:block;width:100%;height:auto;aspect-ratio:16/9;}
+.mp-tile:hover {box-shadow:0 3px 14px #4e382e45;}
+.mp-sites {gap:5px;flex-wrap:wrap;margin:9px 0 0;font:18px/1.4 var(--map-kai);}
+.mp-sites button {padding:3px 0;letter-spacing:.09em;}
+.mp-sites i {color:#a88968;}
+.mp-sites em {margin-left:auto;color:#8d402d;font:13px/1.5 var(--map-song);letter-spacing:.1em;}
+.mp-excerpt {display:block;padding:3px 0;color:#574331;font:15px/1.6 var(--map-kai);letter-spacing:.06em;text-align:left;}
+.mp-excerpt small {font:13px/1.5 var(--map-song);margin-right:1em;color:#705941;}
+@media(max-width:1130px){
+  .mp-sheets {grid-template-columns:repeat(3,minmax(0,1fr));}
+  .mp-collection header {flex-wrap:wrap;gap:9px 24px;}
+  .mp-collection header span {margin-left:auto;}
+  .mp-collection nav {order:2;flex-basis:100%;gap:clamp(14px,3.8vw,36px);}
+}
+@media(max-width:850px){
+  .mp-sheets {grid-template-columns:repeat(2,minmax(0,1fr));}
+}
+@media(max-width:630px),(max-height:500px){
+  .mp .mp-collection {width:100%;height:100dvh;}
+  .mp-collection header {gap:5px 13px;padding:9px 0;}
+  .mp-collection header strong {font-size:21px;letter-spacing:.07em;}
+  .mp-collection header span {font-size:12px;}
+  .mp-collection nav {justify-content:space-between;gap:0;}
+  .mp-collection nav button {font-size:14px;letter-spacing:.05em;}
+  .mp-sheets {padding-top:17px;}
+}
+@media(max-width:540px){
+  .mp-sheets {grid-template-columns:minmax(0,1fr);}
+}
+@media(max-width:364px){
+  .mp-collection header {gap:5px 7px;}
+  .mp-collection header span {letter-spacing:0;font-size:11px;}
+  .mp-collection nav button {font-size:13px;}
+  .mp-collection header [data-real] {font-size:13px;}
+}
+@media(prefers-reduced-motion:reduce){.mp-collection[open]{animation:none;}}

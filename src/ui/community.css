@@ -1,0 +1,83 @@
+/* 星空左上署名，右上留一枚小印。阅读与地图共用校勘窗口。 */
+.hj-community, .hj-community nav { pointer-events: none; }
+.hj-community[hidden], .hj-community [hidden],
+.ws-sky:is(.paused,.carding,.taking,.spreading) .hj-community { display: none; }
+.hj-brand, .hj-community nav {
+  position: absolute; z-index: 12; color: var(--ws-ink-2);
+  text-shadow: 0 1px 8px #05070a; white-space: nowrap;
+}
+.hj-community button { pointer-events: auto; min-width: 44px; min-height: 44px; }
+.hj-brand {
+  top: 22px; left: 48px; font: 24px/1 var(--kai); letter-spacing: .26em;
+  display: flex; align-items: center; gap: 8px;
+}
+.hj-brand::after {
+  content: ""; width: 6px; height: 6px; background: #bd6049; border-radius: 1px; transform: rotate(45deg);
+}
+.hj-community nav {
+  top: 63px; right: 45px; display: flex; align-items: center;
+  font: 13px/1 var(--song); color: #bcb29e;
+}
+.hj-community nav button { padding-inline: 7px; letter-spacing: .16em; text-shadow: inherit; }
+.hj-community button:hover, .hj-community button:focus-visible { color:#fff4d6; }
+.hj-dot { opacity: .62; margin: 0 3px; }
+.hj-community:not(.with-tip) .hj-dot, .hj-tip i,
+.exploring .hj-community.with-tip :is(.hj-dot, .hj-edit, .hj-tip span) { display: none; }
+.exploring .hj-tip i {
+  display: inline-grid; place-items: center; width: 21px; height: 21px;
+  font: 14px/1 var(--kai); letter-spacing: 0; color: #d6987e;
+  border: 1px solid #bf816aaa; border-radius: 3px; background: #1c1515aa;
+}
+.exploring .hj-tip:is(:hover,:focus-visible) i { color:#ffcfb3; border-color: currentColor; }
+.exploring .hj-brand { opacity: .68; }
+.exploring .hj-edit { color: var(--ws-ink-3); }
+.hj-review, .pm-nav button.hj-review, .ms-src button.hj-review {
+  display: inline-block; margin-inline-start: .85em; padding-block: .25em;
+  font: 13px/1.55 var(--kai); color: inherit;
+  text-decoration: underline; text-underline-offset: .3em; text-decoration-color: currentColor;
+}
+.ws-note .hj-review { color: var(--ws-ink-2); }
+.hj-panel {
+  width: min(410px, calc(100% - 36px)); max-height: calc(100dvh - 40px);
+  margin: auto; padding: 36px 34px 24px; overflow: auto; overscroll-behavior: contain;
+  background: linear-gradient(118deg,#f3ecdc,#ede2cd);
+  border: 1px solid #dbc7a5; border-radius: 5px; color: #362c22;
+  box-shadow: 0 26px 96px #0007, inset 0 0 0 8px #efe5d2, inset 0 0 0 9px #903a2529;
+  font-family: var(--song); user-select: text;
+}
+.hj-panel::backdrop { background: #040810a6; }
+.hj-panel h2 { font: 24px/1.5 var(--kai); letter-spacing: .13em; margin-bottom: 16px; outline: none; }
+.hj-panel h2::before {
+  content: ""; display:inline-block; width: 4px; height: 19px; margin-right: .55em;
+  border-radius: 1px; background: #a3442e; vertical-align: -1px;
+}
+.hj-close { position:absolute; top:10px; right:10px; width:44px; height:44px; color:#705848; font:24px/1 serif; }
+.hj-copy { font: 15px/1.95 var(--song); color: #514638; overflow-wrap: anywhere; }
+.hj-copy p + p { margin-top: .65em; }
+.hj-copy a, .hj-copy button { color:#793a2e; text-underline-offset: .28em; text-decoration:underline; }
+.hj-copy button { min-height: 40px; }
+.hj-copy textarea { width: 100%; margin-top: .5em; font-size: 15px; }
+.hj-panel footer { margin-top: 22px; padding-top: 14px; border-top: 1px solid #a584632e; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px; }
+.hj-panel footer a, .hj-panel footer button { display:inline-flex; align-items: center; min-height:44px; font: 15px/1.5 var(--kai); letter-spacing:.05em; }
+.hj-panel footer a { padding: 0 15px; color:#fff7e3; background:#28494a; border-radius:4px; text-decoration:none; }
+.hj-panel footer a:hover { background:#183638; }
+.hj-panel button:hover { color:#872f20; }
+.hj-panel :is(button, a):focus-visible, .hj-community button:focus-visible, .hj-review:focus-visible { outline:2px solid currentColor; outline-offset:3px; }
+@media (max-width: 680px) {
+  .hj-brand { left:21px; top:12px; font-size:21px; }
+  .hj-community nav { right:13px; top:54px; }
+  body .lens-sw.ls-sky { left: 22px; top: 65px; }
+  .ws-sky .ws-bar { left:16px; top: 103px; }
+  .ws-sky .ws-search { max-width: calc(100vw - 32px); }
+  .ws-sky .ws-search input { font-size:16px; }
+  .ws-sky .ws-legend { top:158px; left:22px; right:12px; flex-wrap:wrap; gap:10px; }
+  .ws-sky .ws-pill { max-width:calc(100vw - 32px); gap:.6em; padding:0 10px; }
+  .ws-sky .ws-pill b, .ws-sky .ws-pill .ws-info { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+  .ws-sky .ws-pill button { flex-shrink:0; }
+  .ws-sky .ws-card:is(.left,.right) { left:16px; right:16px; max-height:88dvh; overflow:auto; overscroll-behavior: contain; touch-action:pan-y; }
+  .ws-sky .ws-paper { min-width:100%; }
+  .ws-sky .ws-col { flex-shrink:0; }
+  .ws-sky .ws-chips { flex-wrap:wrap; gap:10px 18px; }
+  .ws-sky .ws-cols { touch-action:pan-x; }
+  .hj-panel { padding:30px 24px 20px; }
+}

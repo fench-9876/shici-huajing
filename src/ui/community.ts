@@ -1,0 +1,136 @@
+import './community.css';
+import { project, cnbDestination, correction, type Reading } from './publication';
+
+// 只有部署者配置了公开主页且当前网址匹配时才呈现。预览、离线与普通分支默认关闭。
+const env = import.meta.env;
+const cnb = cnbDestination(env.VITE_SUPPORT_CNB || '', env.VITE_SUPPORT_SITE || '', new URL(location.href));
+const desktop = matchMedia('(hover: hover) and (pointer: fine)');
+const supportAvailable = () => Boolean(cnb && (desktop.matches || env.VITE_SUPPORT_MOBILE === '1'));
+const source = /^[a-f\d]{40}$/.test(env.VITE_SOURCE_COMMIT || '')
+  ? project + '/tree/' + env.VITE_SOURCE_COMMIT : project;
+
+let panel: HTMLDialogElement;
+let opener: HTMLElement | null = null;
+type Pane = 'about' | 'review' | 'support';
+
+function link(label: string, url: string) {
+  const a = document.createElement('a');
+  a.textContent = label;
+  a.href = url;
+  a.target = '_blank';
+  a.rel = 'noopener noreferrer';
+  return a;
+}
+
+function show(pane: Pane, reading?: Reading) {
+  if (pane === 'support' && !supportAvailable()) return;
+  if (!panel.open) opener = document.activeElement as HTMLElement;
+  const title = panel.querySelector('h2')!;
+  const content = panel.querySelector<HTMLElement>('.hj-copy')!;
+  const foot = panel.querySelector('footer')!;
+  content.replaceChildren();
+  foot.replaceChildren();
+  function paragraph(value: string) {
+    const el = document.createElement('p');
+    el.textContent = value;
+    content.append(el);
+  }
+  function button(text: string, fn: () => void) {
+    const el = document.createElement('button');
+    el.type = 'button'; el.textContent = text; el.onclick = fn;
+    foot.append(el);
+  }
+  if (pane === 'about') {
+    title.textContent = '诗词画境';
+    paragraph('一颗星，一篇诗文。向西看更早的作品，向东看后来的篇章。星位多为估算，确切年代请看诗笺上的系年依据。');
+    paragraph('地图中的山水画由 AI 生成，实景照片另附作者与出处。');
+    const refs = document.createElement('p');
+    refs.append(link('项目源码', source), '　', link('资料与许可', './credits.html'));
+    content.append(refs);
+    button('参与校勘', () => show('review'));
+    if (supportAvailable()) button('赞赏', () => show('support'));
+    button('回到星空', () => panel.close());
+  } else if (pane === 'review') {
+    title.textContent = '参与校勘';
+    if (reading) paragraph(reading.author + '《' + reading.title + '》');
+    paragraph('发现错字、异文或年代疑问，请注明原文、建议和所据版本。打开 GitHub 后可编辑草稿，提交后内容会公开。');
+    const draft = correction(reading);
+    paragraph('也可以复制校勘提纲，待查证后再提交。');
+    const copy = document.createElement('button');
+    copy.type = 'button'; copy.textContent = '复制校勘提纲';
+    copy.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(draft.body);
+        copy.textContent = '已复制';
+      } catch {
+        const box = document.createElement('textarea');
+        box.readOnly = true; box.value = draft.body; box.rows = 6;
+        box.setAttribute('aria-label', '校勘提纲');
+        copy.replaceWith(box); box.select();
+      }
+    };
+    content.append(copy);
+    button('继续阅读', () => panel.close());
+    foot.append(link('在 GitHub 校勘 ↗', draft.href));
+  } else {
+    title.textContent = '赞赏诗词画境';
+    paragraph('喜欢这片星空，欢迎支持维护者整理诗词、查证出处。所有作品始终免费阅读。');
+    paragraph('将另开 CNB 维护者主页。请点「赞赏」，核对收款人后用微信扫码，金额自愿。本站不收集付款信息。');
+    button('继续看星图', () => panel.close());
+    foot.append(link('前往 CNB 赞赏 ↗', cnb!));
+  }
+  if (!panel.open) panel.showModal();
+  title.focus({preventScroll:true});
+}
+
+export function reviewButton(reading: Reading) {
+  const el = document.createElement('button');
+  el.type = 'button'; el.className = 'hj-review'; el.textContent = '参与校勘';
+  el.onclick = () => show('review', reading);
+  return el;
+}
+
+export function installCommunity(sky: HTMLElement) {
+  const header = document.createElement('header');
+  header.className = 'hj-community';
+  header.innerHTML = `<button type="button" class="hj-brand" aria-label="关于诗词画境" aria-haspopup="dialog">诗词画境</button>
+  <nav aria-label="参与项目"><button type="button" class="hj-edit" aria-haspopup="dialog">参与校勘</button>
+  <span class="hj-dot" aria-hidden="true">·</span><button type="button" class="hj-tip" aria-haspopup="dialog" aria-label="赞赏诗词画境"><span>赞赏</span><i aria-hidden="true">赏</i></button></nav>`;
+  // 按钮不参与画布的命中与缩放。首屏之外先隐藏，再插入文档。
+  const brand = header.querySelector<HTMLButtonElement>('.hj-brand')!;
+  const edit = header.querySelector<HTMLButtonElement>('.hj-edit')!;
+  const tip = header.querySelector<HTMLButtonElement>('.hj-tip')!;
+  brand.onclick = () => show('about');
+  edit.onclick = () => show('review');
+  tip.onclick = () => show('support');
+  for (const type of ['pointerdown','pointermove','wheel']) header.addEventListener(type, e => e.stopPropagation());
+  panel = document.createElement('dialog');
+  panel.className = 'hj-panel';
+  panel.setAttribute('aria-labelledby','hj-title');
+  panel.innerHTML = `<button type="button" class="hj-close" aria-label="关闭">×</button>
+    <h2 id="hj-title" tabindex="-1"></h2><div class="hj-copy"></div><footer></footer>`;
+  panel.querySelector('button')!.onclick = () => panel.close();
+  panel.addEventListener('click', e => {
+    if (e.target !== panel) return;
+    const rect = panel.getBoundingClientRect();
+    if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) panel.close();
+  });
+  panel.addEventListener('keydown', e => e.stopPropagation());
+  panel.addEventListener('close', () => {
+    if (opener?.isConnected) opener.focus({preventScroll:true});
+    opener = null;
+  });
+  const refresh = () => {
+    const canSupport = supportAvailable();
+    header.classList.toggle('with-tip', canSupport);
+    tip.hidden = !canSupport;
+    if (panel.open) panel.close();
+    header.hidden = !['', '#/', '#'].includes(location.hash);
+    if (header.hidden) sky.classList.add('exploring');
+  };
+  desktop.addEventListener('change', refresh);
+  window.addEventListener('hashchange', refresh);
+  refresh();
+  document.body.append(panel);
+  sky.append(header);
+}

@@ -1,0 +1,24 @@
+/* 诗词画境 · 共用样式 */
+/* 字体：随原型打包的开源字体（Safari 不使用系统按需下载的字体）。文字有变动后运行 npm run fonts 重新裁字 */
+@font-face { font-family: "PoemKai"; src: url("/fonts/wenkai.woff2") format("woff2"); font-display: block; }
+@font-face { font-family: "PoemSong"; src: url("/fonts/song-400.woff2") format("woff2"); font-weight: 400; font-display: block; }
+@font-face { font-family: "PoemSong"; src: url("/fonts/song-600.woff2") format("woff2"); font-weight: 600 700; font-display: block; }
+@font-face { font-family: "PoemXing"; src: url("/fonts/xing.woff2") format("woff2"); font-display: block; }
+:root {
+  --xuan: #0b0f14; --dai: #16202a; --xing: #f1e2bd; --xing-dim: #a99a7a;
+  --xuanzhi: #ede4d1; --jiujian: #e2d3b4; --mo: #27221e; --danmo: #6e645a; --zhu: #a3412e;
+  --juan: #d9ceb3; --shiqing: #3e6274; --shilv: #6a8770; --zhe: #8f6440;
+  --kai: "PoemKai", "PoemKaiX", "Kaiti SC", "STKaiti", "KaiTi", "PingFang SC", "Hiragino Sans GB", serif;
+  --song: "PoemSong", "PoemSongX", "Songti SC", "STSong", "SimSun", "PingFang SC", "Hiragino Sans GB", serif;
+  --li: "隶书", "LiSu", "STLiti", var(--kai);
+  --xingkai: "PoemXing", "PoemKai", serif;
+  --wei: "Weibei SC", serif;
+  --ease: cubic-bezier(.2, .7, .2, 1);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: #05070a; color: #d8cfbd; font-family: var(--song);
+  -webkit-font-smoothing: antialiased; user-select: none; }
+#app, #sky-layer, #poem-layer { position: fixed; inset: 0; }
+#poem-layer { pointer-events: none; }
+#poem-layer.on { pointer-events: auto; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }

@@ -1,0 +1,5 @@
+{
+  "installCommand": "npm ci --ignore-scripts --no-fund --no-audit",
+  "buildCommand": "npm test && npm run build",
+  "outputDirectory": "./dist"
+}

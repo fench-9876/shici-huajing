@@ -1,0 +1,29 @@
+# 诗词画境的静态部署
+
+## GitHub Pages
+
+[主站](https://fench-9876.github.io/shici-huajing/)使用 [Pages 工作流](.github/workflows/pages.yml)。推送到 main 时，先从锁文件安装依赖，执行测试、地图重建、类型检查、构建及逐文件核验。只有主分支的正式发布任务可以部署 dist。外部 Pull Request 仅运行校验，无部署权限。派生仓库默认禁止自动发布。
+
+发布后访问 [校验清单](https://fench-9876.github.io/shici-huajing/SHA256SUMS.txt) 和 [署名页](https://fench-9876.github.io/shici-huajing/credits.html)。另测首次打开、加载一首作品、切换至地图、翻画和下载原图。回退时还原出问题的提交并更新 main，保留审核记录。
+
+## 腾讯云 EdgeOne Makers
+
+1. 在[腾讯云控制台](https://console.cloud.tencent.com/edgeone)以本人账号创建 Makers 项目，选择免费版和「全球可用区（不含中国大陆）」。按[导入说明](https://cloud.tencent.com/document/product/1552/127369)仅授权本仓库，生产分支选择 main。
+2. 根目录使用项目根，Node 24.18.0。使用 [edgeone.json](edgeone.json) 中的安装、构建命令和输出目录。手动部署也只上传审核过的 dist 内容。保持 .bin 原始字节，正文分片的 gzip 由客户端解压。
+3. 在生产环境绑定自有域名。按[自定义域名说明](https://cloud.tencent.com/document/product/1552/127404)添加归属校验记录与指定的 CNAME，按[免费证书指南](https://cloud.tencent.com/document/product/1552/127407)完成 HTTPS。先检查该主机名是否已有其他业务，保留原解析以便回退。域名接入条件见[区域说明](https://cloud.tencent.com/document/product/1552/127403)。平台默认网址在大陆有访问限制。
+4. 保留 GitHub Pages 的独立网址。移动、联通、电信各在白天和晚高峰试读，测试星图可操作时间、诗笺、地图正文和 PNG 下载。跨境可用性仍取决于具体网络。切换 DNS 前先确认新站的证书、读诗和校验清单。
+
+## 自愿赞赏
+
+赞赏不改变阅读权限。只接受维护者确认过的 [CNB 个人主页](https://docs.cnb.cool/zh/sponsor.html)。赞赏码在本人 CNB 个人设置管理，本站不存储二维码、付款记录或账户密钥。启用前检查托管方用途限制、主页身份、未登录访问以及收款人显示。单手机流程没有验证时不要打开移动端开关。
+
+| GitHub Actions 仓库变量 | Makers 生产环境变量 | 用途 |
+| --- | --- | --- |
+| `SUPPORT_SITE` | `VITE_SUPPORT_SITE` | 当前正式站完整 HTTPS 基址，包含项目子路径 |
+| `SUPPORT_CNB` | `VITE_SUPPORT_CNB` | 维护者公开的 CNB 主页地址 |
+| `SUPPORT_MOBILE` | `VITE_SUPPORT_MOBILE` | 仅在设为 1 时允许触屏设备显示 |
+| 工作流自动注入 | `VITE_SOURCE_COMMIT` | 可选的 40 位源码提交号 |
+
+只在选定的正式环境填写公开值。所有前端变量都会编译进网页，请勿填写密钥。GitHub 修改变量后，在 Actions 对 main 手动运行工作流。Makers 修改后重新部署生产环境。需停用时先在 CNB 删除赞赏码，再清空变量、重建并检查网页。
+
+本地 `npm run test:site` 使用独立的虚拟站点验证显示规则，拦截全部外部访问，不会发起付款。
