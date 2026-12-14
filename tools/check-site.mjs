@@ -156,6 +156,34 @@ try{
   await mobile.locator('.ws-search input').press('Enter');
   await visible(mobile,'.ws-pill.on');
   assert(await mobile.locator('#sky-layer.exploring').count());
+  await mobile.waitForFunction(()=>window.__ws.view.z>1);
+  await picture(mobile,'phone-search');
+  for (const width of [320, 360, 390, 430, 680]) {
+    await mobile.setViewportSize({width,height:width===320?568:844});
+    await mobile.evaluate(()=>document.fonts.ready);
+    assert(await mobile.locator('.ws-pill b').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'人名被裁切 '+width);
+    assert(await mobile.evaluate(()=>{
+      const edges=[...document.querySelectorAll('.ws-edge.on')].map(el=>el.getBoundingClientRect());
+      return edges.length<2||edges[0].right<edges[1].left;
+    }),'东西提示重叠 '+width);
+    await mobile.evaluate(()=>{location.hash='#/w/14659'});
+    await visible(mobile,'.ws-card.on .ws-ttl');
+    await hidden(mobile,'.lens-sw');
+    await mobile.waitForFunction(()=>getComputedStyle(document.querySelector('.ws-card.on')).opacity==='1');
+    await mobile.evaluate(()=>document.fonts.ready);
+    await picture(mobile,'phone-verse-'+width);
+    const sizes=await mobile.locator('.ws-card.on').evaluate(el=>{
+      const paper=el.querySelector('.ws-paper'),canvas=el.querySelector('.pm-mat'),scroller=el.querySelector('.ws-cols');
+      return {card:el.clientWidth,paper:paper.clientWidth,canvas:canvas.clientWidth,excess:scroller.scrollWidth-scroller.clientWidth};
+    });
+    assert.equal(sizes.card,sizes.paper,'纸张与诗笺宽度不一 '+width);
+    assert.equal(sizes.paper,sizes.canvas,'纹理与纸张宽度不一 '+width);
+    assert(sizes.excess<=1,'枫桥绝句应在一屏读完 '+width+' 溢出 '+sizes.excess);
+    await mobile.locator('.ws-card.on .ws-x').tap();
+    await mobile.waitForFunction(()=>!document.querySelector('.ws-card'));
+    await visible(mobile,'.lens-sw');
+  }
+  console.log('通过：320、360、390、430、680 像素宽度的题名、纸张、正文、搜索和地平线提示。');
   await mobile.close();
   const fork=await open({base:'https://preview.example.org/',demo:true});
   await hidden(fork,'.hj-tip');await fork.close();

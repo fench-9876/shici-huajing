@@ -562,7 +562,7 @@ export function createWorkSky(host: HTMLElement, opts: Opts): WorkSkyApi {
     // 圈只给视野里最亮的一百多颗；其余只是暖一点、亮一点
     const nth = (l: Uint32Array, n: number) => { const h = new Uint32Array(256); let c = 0; for (let k = 0; k < l.length; k++) { const i = l[k], x = st.x[i]; if (x >= x0 && x <= x1) { h[st.b[i]]++; c++; } } if (c <= n) return 0; let s = 0; for (let v = 255; v >= 0; v--) { s += h[v]; if (s >= n) return (v + 1) / 255; } return 0; };
     R!.U.uRingB.value = nth(filter.self, filter.kind === 'ren' ? 30 : 150); R!.U.uRelB.value = nth(filter.rel, 60);
-    const f = (n: number, side: string) => n ? `<b>${side}方地平线下还有 ${cnGroup(n)} 首</b>` : '';
+    const f = (n: number, side: string) => n ? `<b>${side}<i>方地平线下还有</i> ${cnGroup(n)} 首</b>` : '';
     edgeW.innerHTML = w ? `<span>‹</span>${f(w, '西')}<em>${cn(Math.round(yearOfX(x0)))} 以前</em>` : ''; edgeE.innerHTML = e ? `${f(e, '东')}<span>›</span><em>${cn(Math.round(yearOfX(x1)))} 以后</em>` : '';
     edgeW.classList.toggle('on', w > 0); edgeE.classList.toggle('on', e > 0); glowW.classList.toggle('on', w > 0); glowE.classList.toggle('on', e > 0);
     glowW.style.opacity = String(clamp(.35 + Math.log10(1 + w) / 4, 0, 1)); glowE.style.opacity = String(clamp(.35 + Math.log10(1 + e) / 4, 0, 1));

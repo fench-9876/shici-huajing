@@ -73,11 +73,25 @@
   .ws-sky .ws-legend { top:158px; left:22px; right:12px; flex-wrap:wrap; gap:10px; }
   .ws-sky .ws-pill { max-width:calc(100vw - 32px); gap:.6em; padding:0 10px; }
   .ws-sky .ws-pill b, .ws-sky .ws-pill .ws-info { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+  .ws-sky .ws-pill b { flex:none; max-width:6em; letter-spacing:.12em; }
   .ws-sky .ws-pill button { flex-shrink:0; }
-  .ws-sky .ws-card:is(.left,.right) { left:16px; right:16px; max-height:88dvh; overflow:auto; overscroll-behavior: contain; touch-action:pan-y; }
-  .ws-sky .ws-paper { min-width:100%; }
+  body:has(.ws-sky.carding:not(.paused)) .lens-sw.ls-sky { visibility:hidden; }
+  .ws-sky.carding .ws-cards { background:rgba(3,6,11,.82); }
+  .ws-sky.carding :is(.ws-bar,.ws-legend,.ws-edge) { visibility:hidden; }
+  .ws-sky .ws-card:is(.left,.right) { left:16px; right:16px; max-height:calc(100dvh - 32px); overflow:auto; overscroll-behavior:contain; touch-action:pan-x pan-y; background:#060911a8; }
+  .ws-sky .ws-paper { width:100% !important; background-color:#ebe1c9; }
+  .ws-sky .ws-frame { inset:16px; }
+  .ws-sky .ws-cols { left:30px; right:30px; width:fit-content; max-width:calc(100% - 60px); margin:0 auto; overflow-x:auto; touch-action:pan-x pan-y; }
+  .ws-sky .ws-foot { left:30px; right:30px; gap:.7em; font-size:11px; letter-spacing:.06em; flex-wrap:wrap; }
+  .ws-sky .ws-paper .ws-x { width:44px; height:44px; right:16px; top:15px; color:#643d30; text-shadow:0 0 4px #ebe1c9; }
   .ws-sky .ws-col { flex-shrink:0; }
-  .ws-sky .ws-chips { flex-wrap:wrap; gap:10px 18px; }
-  .ws-sky .ws-cols { touch-action:pan-x; }
+  .ws-sky .ws-chips { flex-wrap:wrap; gap:10px 18px; margin-top:0; padding:18px 8px 0; }
+  .ws-sky .ws-note { color:#cfc3b0; font:12px/1.8 var(--song); padding:0 8px 6px; }
+  .ws-note .hj-review { font-size:15px; }
   .hj-panel { padding:30px 24px 20px; }
+}
+@media (max-width: 355px) {
+  .ws-sky .ws-pill :is(.ws-info,.ws-sep) { display:none; }
+  .ws-sky .ws-pill { gap:.35em; }
+  .ws-sky .ws-pill b { max-width:4.8em; }
 }

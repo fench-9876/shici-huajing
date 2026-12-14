@@ -35,3 +35,11 @@
 - 本地运行 `npm run build`，再分别执行 `npm run test:site` 和 `npm run test:site -- --webkit`。测试涵盖移动端、慢网、图形加速不可用、校勘及赞赏显示范围。请用不含赞赏设置的构建做基线测试。
 - 上线后执行 `npm run test:live`。默认验收 GitHub Pages，可以通过 `SITE_URL` 传入以斜杠结尾的 HTTPS 站点地址。若已开放赞赏，另传入 `VITE_SUPPORT_CNB` 核对公开链接。测试会读《枫桥夜泊》、翻画册、实际下载并核对原图，不点击站外链接，也不会提交表单。
 - 同一提交、换行、环境变量与构建工具版本下，可用 `npm run test:live -- --compare` 逐项比较本地与线上清单。清单用来发现文件差异，不能代替对来源和修改历史的审核。
+
+在 macOS 或 Linux 上复现**未启用赞赏**的 GitHub Pages 构建，先切换到要核对的提交，使用项目锁定的 Node.js 和依赖。保留三个空字符串，与工作流设置一致。
+
+```sh
+npm ci --ignore-scripts --no-fund --no-audit
+VITE_SOURCE_COMMIT="$(git rev-parse HEAD)" VITE_SUPPORT_SITE='' VITE_SUPPORT_CNB='' VITE_SUPPORT_MOBILE='' npm run build
+npm run test:live -- --compare
+```

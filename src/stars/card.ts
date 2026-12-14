@@ -33,19 +33,21 @@ function clauses(text: string, prose: boolean): string[] {
 export function openCard(host: HTMLElement, info: CardInfo, act: { filter(kind: 'ren' | 'shi' | 'xiang', key: string): void; close(): void; page?(): void }): CardApi {
   const cl = clauses(info.text, info.prose);
   const nCols = cl.filter(c => c).length, maxLen = Math.max(5, ...cl.map(c => [...c].length));
-  const vh = innerHeight, vw = innerWidth;
+  const vh = innerHeight, vw = innerWidth, compact = vw <= 680;
   // 字号随篇幅：短诗大字，长篇小字并可横向卷动
-  const fs = nCols <= 8 ? 34 : nCols <= 16 ? 30 : nCols <= 40 ? 26 : 23;
-  const colW = Math.round(fs * 1.86);
+  const usual = nCols <= 8 ? 34 : nCols <= 16 ? 30 : nCols <= 40 ? 26 : 23;
+  // 窄屏保留题、作者与四句的位置，长篇仍可横向翻读。
+  const fs = compact ? Math.min(usual, Math.max(20, Math.floor(((vw - 92) / 6 - 1) / 1.7))) : usual;
+  const colW = Math.round(fs * (compact ? 1.7 : 1.86));
   const perCol = Math.max(5, Math.min(maxLen, Math.floor((Math.min(vh * .56, 520) - 20) / (fs * 1.16))));
   const textH = Math.round(perCol * fs * 1.16 + 8);
   const tLen = [...info.title].length;
   const titleFs = Math.min(fs * 1.02, Math.max(17, Math.floor(textH / Math.max(1, tLen) / 1.12)));
   const PH = textH + 150;
   const colsW = cl.reduce((a, c) => a + (c ? Math.ceil([...c].length / perCol) * colW : colW * .5), 0) + colW * 2.2;
-  const maxW = Math.min(vw * .5, 900);
-  const PW = Math.round(Math.min(maxW, Math.max(360, colsW + 120)));
-  const scroll = colsW + 120 > maxW;
+  const maxW = compact ? vw - 32 : Math.min(vw * .5, 900);
+  const PW = compact ? maxW : Math.round(Math.min(maxW, Math.max(360, colsW + 120)));
+  const scroll = compact || colsW + 120 > maxW;
 
   const el = document.createElement('div');
   el.className = 'ws-card ' + info.side;
@@ -82,8 +84,14 @@ export function openCard(host: HTMLElement, info: CardInfo, act: { filter(kind: 
     el.querySelector('.ws-chips')!.firstElementChild!.after(b);
   },()=>{ /* 地图索引缺失时仍可独立阅读作品。 */ });
   const paper = el.querySelector<HTMLElement>('.ws-paper')!;
-  paint(paper, 'paper', PW, PH, { color: '#ebe1c9', age: .34, seed: 11 + (info.id % 7) });
+  const mat = paint(paper, 'paper', PW, PH, { color: '#ebe1c9', age: .34, seed: 11 + (info.id % 7) });
+  mat.style.width = '100%';
   const cols = el.querySelector<HTMLElement>('.ws-cols')!;
+  const more = el.querySelector<HTMLElement>('.ws-more');
+  function measure() { if (more) more.hidden = cols.scrollWidth <= cols.clientWidth + 1; }
+  const measurePaper = new ResizeObserver(measure);
+  measurePaper.observe(cols);
+  void document.fonts.ready.then(measure);
   if (scroll) cols.addEventListener('wheel', e => { e.preventDefault(); e.stopPropagation(); cols.scrollLeft -= (Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : -e.deltaX); }, { passive: false });
   el.addEventListener('wheel', e => e.stopPropagation());
   el.querySelector('.ws-x')!.addEventListener('click', () => act.close());
@@ -95,6 +103,6 @@ export function openCard(host: HTMLElement, info: CardInfo, act: { filter(kind: 
   return {
     el,
     rect: () => closed ? null : paper.getBoundingClientRect(),
-    close() { if (closed) return; closed = true; el.classList.remove('on'); el.classList.add('off'); setTimeout(() => el.remove(), 520); },
+    close() { if (closed) return; closed = true; measurePaper.disconnect(); el.classList.remove('on'); el.classList.add('off'); setTimeout(() => el.remove(), 520); },
   };
 }

@@ -100,6 +100,13 @@
 .ws-edge.on { display: block; }
 .ws-edge.w { left: 15vw; } .ws-edge.e { right: 15vw; text-align: right; }
 .ws-edge b { font-weight: 400; }
+.ws-edge b i { font-style: normal; }
+@media (max-width: 880px) {
+  .ws-edge b i { display:none; }
+  .ws-sky .ws-edge { font-size:14px; letter-spacing:.08em; max-width:47vw; padding:5px 0; }
+  .ws-sky .ws-edge.w { left:12px; }
+  .ws-sky .ws-edge.e { right:12px; }
+}
 .ws-edge span { margin: 0 .6em; opacity: .7; }
 .ws-edge em { display: block; margin-top: 4px; font-style: normal; font-family: var(--song); font-size: 10.5px; letter-spacing: .14em; color: rgba(214,200,170,.55); }
 .ws-edge:hover { color: #fff1d4; }

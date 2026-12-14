@@ -25,9 +25,13 @@ try {
   });
   const sums = await page.request.get(new URL('SHA256SUMS.txt', base).href, { maxRedirects: 0 });
   assert.equal(sums.status(), 200);
-  const expected = new Map((await sums.text()).trim().split('\n').map(row => [row.slice(66), row.slice(0,64)]));
+  const manifest = await sums.text();
+  const expected = new Map(manifest.trim().split('\n').map(row => [row.slice(66), row.slice(0,64)]));
   assert.equal([...expected.keys()].filter(k => /^img\/album\/.*\.png$/.test(k)).length, 100);
-  if (process.argv.includes('--compare')) assert.equal(await sums.text(), readFileSync('dist/SHA256SUMS.txt','utf8'));
+  if (process.argv.includes('--compare')) {
+    assert.equal(hash(manifest),hash(readFileSync('dist/SHA256SUMS.txt')),'本地与线上清单不同，请核对提交、构建环境变量及 CDN 缓存。');
+    console.log('本地与线上清单完全一致，',expected.size,'项。');
+  }
   const home = await page.goto(base.href, {waitUntil: 'domcontentloaded'});
   assert.equal(home.status(), 200);
   assert.equal(hash(await home.body()), expected.get('index.html'));
