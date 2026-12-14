@@ -30,7 +30,7 @@ export async function paths(atlas:Atlas){
 }
 export function makeTrail(host:HTMLElement,path:Path,atlas:Atlas,opts:{
   look(center:XY,z:number):void; close():void; page(id:string):void; place(id:string):void;
-  star(name:string):void; start?:string;
+  star(name:string):void; change():void; start?:string;
 }){
   const root=document.createElement('div');root.className='mt-path';
   const sheet=document.createElement('div');sheet.className='mt-sheet mp-paper'; root.appendChild(sheet);
@@ -55,7 +55,7 @@ export function makeTrail(host:HTMLElement,path:Path,atlas:Atlas,opts:{
       <div class="mt-ctrl"><button data-prev ${!i?'disabled':''}>‹ 上一程</button>
         ${poem?`<button data-page>《${esc(short(poem.title,12))}》</button>`:''}
         ${site?`<button data-site>${site.name}题咏</button>`:''}
-        <button data-source>据</button><button data-next ${i===stops.length-1?'disabled':''}>下一程 ›</button></div>
+        <button data-source aria-label="查看依据" aria-expanded="false">据</button><button data-next ${i===stops.length-1?'disabled':''}>下一程 ›</button></div>
       <div hidden class="mt-source">${esc(s.src)}　${esc(path.note||'')}　连线仅示先后，地点取大致方位。</div>`;
     sheet.querySelector('.mc-x')!.addEventListener('click',opts.close);
     sheet.querySelector('[data-star]')!.addEventListener('click',()=>opts.star(who));
@@ -63,20 +63,34 @@ export function makeTrail(host:HTMLElement,path:Path,atlas:Atlas,opts:{
     sheet.querySelector('[data-next]')!.addEventListener('click',()=>go(i+1));
     sheet.querySelector('[data-page]')?.addEventListener('click',()=>opts.page(s.poem!));
     sheet.querySelector('[data-site]')?.addEventListener('click',()=>opts.place(site!.id));
-    sheet.querySelector('[data-source]')!.addEventListener('click',()=>{
+    const source=sheet.querySelector('[data-source]')!;
+    source.addEventListener('click',()=>{
       const b=sheet.querySelector<HTMLElement>('.mt-source')!; b.hidden=!b.hidden;
+      source.setAttribute('aria-expanded',String(!b.hidden));
+      source.setAttribute('aria-label',b.hidden?'查看依据':'收起依据');
+      opts.change();
     });
     const [x,y]=points[i], other=[points[i-1],points[i+1]].filter(Boolean);
     const z=Math.max(.8,Math.min(8,...other.map(([tx,ty])=>Math.min(590/(Math.abs(tx-x)+1),214/(Math.abs(ty-y)+1)))));
     opts.look([x,y+116/z],z);
   }
-  function draw(ov:Overlay,project:(x:number,y:number)=>XY){
+  function draw(ov:Overlay,project:(x:number,y:number)=>XY,phoneWidth:number){
     const loc=points.map(([x,y])=>project(x,y));
     const visible:XY[]=[];
+    const limit=phoneWidth?sheet.offsetTop-17:0;
+    const captions:[number,number,number][]=[];
     const order=marks.map((_,i)=>i).sort((a,b)=>Math.abs(a-pos)-Math.abs(b-pos));
     for(const i of order){
       const [x,y]=loc[i], b=marks[i];
-      b.hidden=visible.some(([a,b])=>Math.abs(a-x)<94&&Math.abs(b-y)<32);
+      if(phoneWidth){
+        // 先排当前一程。右侧放不下就向左排，避开题头、行迹笺和已经排好的地名。
+        const width=(b.textContent?.length||0)*(i===pos?23:19)+20;
+        const west=x+width>phoneWidth-6;
+        const l=x-(west?width:11),r=x+(west?11:width);
+        b.hidden=l<4||r>phoneWidth-4||y<145||y>limit||captions.some(([a,b,t])=>r>a&&l<b&&Math.abs(y-t)<32);
+        if(!b.hidden)captions.push([l,r,y]);
+        b.classList.toggle('west',west);
+      }else b.hidden=visible.some(([a,b])=>Math.abs(a-x)<94&&Math.abs(b-y)<32);
       if(b.hidden)continue;
       b.style.transform=`translate(${x}px,${y}px)`;
       b.classList.toggle('here',i===pos);visible.push([x,y]);

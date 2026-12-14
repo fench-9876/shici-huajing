@@ -151,6 +151,76 @@
 .ma-photo small {display:block;margin-top:5px;font:12px/1.65 var(--map-song);letter-spacing:.04em;color:#c9bfae;}
 .ma-photo a {text-decoration:underline;text-underline-offset:3px;text-decoration-color:#ddca9f73;}
 .mp-album:has(.ma-photo) :is(.mc,.ma-picture){visibility:hidden;}
+.ma-peek,.ma-top [data-shelf],.ma-tools button:not(.ma-rejoin),.ma-quiet>.ma-tools {display:none;}
+.ma-tools {display:contents;}
+@media(max-width:680px) and (orientation:portrait){
+  .mp-album {
+    --art-top:calc(var(--phone-top) + 48px + clamp(43px,6.8dvh,60px));
+    --art-h:min(calc(100vw / var(--aspect)), 39dvh);
+  }
+  .mp-album:has(.mc-read) {--art-top:calc(var(--phone-top) + 48px);}
+  .mp-album .ma-picture,.mp-album .ma-peek {top:var(--art-top);height:var(--art-h);max-height:none;}
+  .mp-album.ma-ready :is(.mc-roll,.mc-pair) .ma-peek {display:block;position:absolute;inset-inline:0;width:100%;}
+  .mp-album .ma-top,.mp-album .ma-actions {
+    left:var(--phone-side);right:var(--phone-side);font:15px/1.4 var(--map-kai);gap:clamp(5px,3vw,18px);
+  }
+  .mp-album .ma-top,.ma-near {top:var(--phone-top);}
+  .ma-top [data-shelf] {display:block;}
+  .ma-top:has([data-shelf]) [data-back] {display:none;}
+  .mp-album .ma-actions {bottom:var(--phone-bottom);}
+  .mp-album .ma-utility {gap:clamp(5px,2.5vw,17px);margin-right:-6px;}
+  .mp-album :is(.ma-top,.ma-utility,.ma-actions,.ma-near,.ma-tools,.mv-pager) :is(button,a) {
+    min-height:44px;min-width:44px;letter-spacing:.09em;white-space:nowrap;
+  }
+  .mp-album .ma-utility a {display:grid;place-items:center;}
+  .ma-near {font-size:15px;left:calc(var(--phone-side) + 58px);}
+  .ma-near div {left:-12px;}
+  .ma-front {top:calc(var(--phone-top) + 43px);height:calc(var(--art-top) - var(--phone-top) - 46px);}
+  .ma-front strong {font-size:clamp(24px,7.8vw,36px);}
+  .ma-front i {padding:.18em .3em .12em;}
+  .ma-volume {
+    top:calc(var(--art-top) + var(--art-h) + 7px);bottom:var(--phone-bottom);
+    left:6%;right:6%;gap:0;
+  }
+  .mp-album .ma-volume .mv-leaves {--title-size:14px;--verse-size:clamp(18px,5.4vw,24px);}
+  .mp-album .ma-volume .mv-leaves .mr-line {min-height:clamp(76px,13dvh,122px);gap:6px 8px;}
+  .mp-album .ma-volume .mv-who {font-size:13px;letter-spacing:.08em;align-self:center;}
+  .mp-album .mv-pager {font-size:14px;gap:10px;}
+  .mp-album .mv-pager button {font-size:27px;}
+  .mp-album .ma-sky {
+    top:calc(var(--art-top) + var(--art-h) + 14px);bottom:calc(var(--phone-bottom) + 90px);
+  }
+  .ma-sky:has(+ .ma-pages [hidden]) {translate:0 17px;}
+  .ma-sky :is(.ma-credit,.ma-lines) {transform:translateY(var(--ink-offset,0px));}
+  .ma-pages {bottom:calc(var(--phone-bottom) + 44px);}
+  .ma-actions .ms-src {
+    bottom:100%;left:0;right:0;max-height:41dvh;overscroll-behavior:contain;
+    font:15px/1.9 var(--map-song);letter-spacing:.05em;padding:13px 15px;
+    background:#17232a;border-block:1px solid #e1cfaa4a;box-shadow:0 -14px 26px #0f1b2488;
+  }
+  /* 留足上下操作空间，图片层只接收查看手势，题字层保留左右翻页。 */
+  .mp-album.ma-quiet[open] {grid-template-rows:auto minmax(0,1fr) auto;}
+  .mp-album.ma-quiet::after {
+    content:"双击放大　·　双指缩放";padding:14px 0 calc(var(--phone-bottom) + 11px);
+    color:#c8baa2;font:14px var(--map-kai);letter-spacing:.12em;
+  }
+  .mp-album .ma-tools {
+    display:flex;width:100%;align-items:center;gap:15px;z-index:1;
+    padding:var(--phone-top) var(--phone-side) 3px;font:16px var(--map-kai);
+  }
+  .mp-album .ma-tools .ma-rejoin {margin-right:auto;}
+  .mp-album .ma-tools button {display:block;}
+  .mp-album .ma-tools button[aria-pressed=true] {text-decoration:underline;text-underline-offset:5px;}
+  .mp-album .ma-tools button:disabled {opacity:.45;}
+  .mp-album .ma-photo {padding:0 0 var(--phone-bottom);gap:5px;}
+  .ma-photo figcaption {padding:5px var(--phone-side);overscroll-behavior:contain;}
+  .ma-photo small {font-size:13px;}
+  .ma-photo a {display:inline-block;padding:5px 0;}
+  .mp-album.ma-quiet .ma-frame,.ma-print {min-height:0;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;}
+  .mp-album.ma-quiet .ma-frame .ma-picture,.ma-print img {
+    inset:50% auto auto 50%;max-height:none;pointer-events:none;-webkit-touch-callout:none;
+  }
+}
 @media(prefers-reduced-motion:reduce){
   .mp-album[open],.mp-album * {transition:none!important;animation:none!important;}
 }

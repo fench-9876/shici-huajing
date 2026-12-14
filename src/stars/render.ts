@@ -7,18 +7,18 @@
 import * as THREE from 'three';
 import type { Stars } from './data';
 
-export interface View { cx: number; vy: number; z: number; W: number; H: number; dpr: number }
+export interface View { cx: number; vy: number; z: number; W: number; H: number; dpr: number; hy: number; bend: number }
 export const HY = 0.885;           // 地平线在屏幕高度上的位置（比例）
-export const bendOf = (z: number) => 0.085 / Math.pow(z, 0.85);
-export const kOf = (v: View) => v.H * HY * v.z;
+export const bendOf = (v: View, z = v.z) => v.bend / Math.pow(z, 0.85);
+export const kOf = (v: View) => v.H * v.hy * v.z;
 /** 屏幕坐标（CSS px） */
 export function proj(v: View, x: number, y: number, out: { x: number; y: number }) {
   const K = kOf(v), sx = v.W / 2 + (x - v.cx) * K, d = (sx - v.W / 2) / (v.W / 2);
-  out.x = sx; out.y = v.H * HY - (y - v.vy) * K + bendOf(v.z) * d * d * v.H; return out;
+  out.x = sx; out.y = v.H * v.hy - (y - v.vy) * K + bendOf(v) * d * d * v.H; return out;
 }
 export function unproj(v: View, sx: number, sy: number) {
   const K = kOf(v), d = (sx - v.W / 2) / (v.W / 2);
-  return { x: v.cx + (sx - v.W / 2) / K, y: v.vy + (v.H * HY + bendOf(v.z) * d * d * v.H - sy) / K };
+  return { x: v.cx + (sx - v.W / 2) / K, y: v.vy + (v.H * v.hy + bendOf(v) * d * d * v.H - sy) / K };
 }
 /** 某一缩放下，亮度多少的星能单独看见 */
 export const thrOf = (z: number) => 0.54 - 0.51 * Math.min(1, Math.max(0, Math.log(z) / Math.log(16)));
@@ -206,7 +206,7 @@ export class SkyRenderer {
   }
   setView(v: View, thr: number) {
     const U = this.U;
-    (U.uRes.value as THREE.Vector2).set(v.W, v.H); U.uDpr.value = v.dpr; U.uCx.value = v.cx; U.uVy.value = v.vy; U.uK.value = kOf(v); U.uBend.value = bendOf(v.z); U.uZ.value = v.z; U.uThr.value = thr;
+    (U.uRes.value as THREE.Vector2).set(v.W, v.H); U.uDpr.value = v.dpr; U.uCx.value = v.cx; U.uVy.value = v.vy; U.uK.value = kOf(v); U.uHy.value = v.hy; U.uBend.value = bendOf(v); U.uZ.value = v.z; U.uThr.value = thr;
   }
   flagsChanged() { this.flAttr.needsUpdate = true; this.hazeDirty = true; }
   private blur(src: THREE.WebGLRenderTarget, tmp: THREE.WebGLRenderTarget, px: number) {

@@ -1,0 +1,32 @@
+/* 星空与地图共用的手机竖屏题头。用同一行切换，换景后按钮留在原位。 */
+@media (max-width: 680px) and (orientation: portrait) {
+  :root {
+    --phone-top: max(8px, env(safe-area-inset-top));
+    --phone-bottom: max(10px, env(safe-area-inset-bottom));
+    --phone-side: clamp(14px, 4.6vw, 26px);
+    --phone-height: 100dvh;
+    -webkit-text-size-adjust: 100%;
+  }
+  body .lens-sw:is(.ls-sky,.ls-map) {
+    top:var(--phone-top); left:auto; right:calc(var(--phone-side) - 6px);
+    gap:4px; font-size:14px; letter-spacing:.16em; align-items:center;
+  }
+  body .lens-sw button { min-height:44px; min-width:48px; letter-spacing:.16em; padding:0 5px; }
+  body .lens-sw button::after { left:7px; right:9px; bottom:3px; }
+  body .lens-sw.ls-sky { color:#beb8a9; }
+  body .lens-sw.ls-sky button.on { color:#ffefcf; }
+  body .lens-sw.ls-map { color:#654d39; }
+  body .lens-sw.ls-map button.on { color:#852f21; }
+  body:has(.ws-sky:is(.carding,.taking,.spreading):not(.paused)) .lens-sw.ls-sky { visibility:hidden; }
+  .ws-sky .hj-brand, .mp .mp-title {
+    position:absolute; left:var(--phone-side); top:var(--phone-top); height:44px;
+    display:flex; align-items:center; font:22px/1 var(--kai); letter-spacing:.19em;
+  }
+  .ws-sky .hj-community nav {
+    top:auto; right:auto; left:50%; bottom:calc(env(safe-area-inset-bottom,0px) - 4px); transform:translateX(-50%);
+    font-size:12px;
+  }
+  .ws-sky .hj-community nav button { padding-inline:4px; }
+  .ws-sky .hj-edit, .ws-sky.exploring .hj-edit { color:#afa896; }
+  .ws-sky.exploring .hj-brand { opacity:1; }
+}

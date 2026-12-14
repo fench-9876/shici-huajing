@@ -11,6 +11,7 @@ import { texture } from '../poem/materials';
 export interface ReaderOptions {
   place:Place; work?:number; roll?:boolean; encounter?:MapPoem;
   nearby?:Place[];
+  backToShelf?():void;
   openPoem(id:string):void; goPerson(name:string):void; goStar(i:number):void;
   city():void; site(id:string,work?:number):void; fan():void; close():void; locate(id:string):void;
   change(q?:MapPoem):void;
@@ -51,7 +52,7 @@ export function createReader(host:HTMLElement,atlas:Atlas,o:ReaderOptions){
     if(album){album.close();album=undefined;host.appendChild(root);}
     if(art)album=createPainting(art,atlas.photos[site],root,back,()=>pagination?.resize());
   }
-  const navigation=(label:string)=>artNav(atlas.paintingAt.get(albumSite)!,label,atlas.photos[albumSite]);
+  const navigation=(label:string,shelf=false)=>artNav(atlas.paintingAt.get(albumSite)!,label,atlas.photos[albumSite],shelf);
   function suspend(){if(album)album.suspend();else root.hidden=true;}
   function resume(){
     root.hidden=false;
@@ -108,7 +109,7 @@ export function createReader(host:HTMLElement,atlas:Atlas,o:ReaderOptions){
   function paintedRoll(site:Place,rows:MapPoem[],compare=false){
     const section=atlas.paintingAt.get(site.id)!.section;
     const label=compare?'返回':o.origin?'回读':'地图';
-    mount(compare?'pair':'roll',navigation(label)+
+    mount(compare?'pair':'roll',navigation(label,!compare&&!!o.backToShelf)+
       '<div class="ma-front"><strong>'+glyphs(site.name)+'</strong><small><i>'+esc(section)+'</i><span>'+
       (compare?'对读':num(rows.length)+'篇')+'</span></small></div>'+
       (!compare&&!o.origin&&o.nearby?.length?'<div class="ma-near"><button data-neighbors aria-expanded="false">邻近</button>'+
@@ -278,6 +279,7 @@ export function createReader(host:HTMLElement,atlas:Atlas,o:ReaderOptions){
     else if(d.near)o.site(d.near);
     else if(d.person)o.goPerson(d.person);
     else if('roll' in d){if(filter)firstIndex=0;filter='';roll();}
+    else if('shelf' in d)o.backToShelf?.();
     else if('back' in d)back();
     else if('enter' in d)o.city();
     else if('fan' in d)o.fan();

@@ -15,6 +15,7 @@
     "build": "npm run atlas && tsc --noEmit && vite build && node tools/check-release.mjs",
     "test": "node --test tests/*.test.mjs",
     "test:site": "node tools/check-site.mjs",
+    "test:portrait": "node tools/check-portrait.mjs",
     "test:live": "node tools/check-live.mjs",
     "preview": "vite preview",
     "fonts": "python3 tools/subset_fonts.py"

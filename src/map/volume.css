@@ -92,3 +92,10 @@
   .mp .mc-roll .mc-about {margin:0;font-size:12px;}
   .mp .mc-roll {padding:23px 18px 10px;}
 }
+@media(max-width:680px) and (orientation:portrait) {
+  .mp .mc-roll .mr-head:has(.mr-eras) span { flex:1; min-width:50%; }
+  .mp .mc-roll .mr-head .mr-eras { width:auto; flex-wrap:wrap; gap:0 14px; }
+  .mp .mc-roll .mr-head button { min-height:34px; font-size:13px; }
+  .mp .mc-roll .mr-head input { width:100%; order:3; font-size:16px; }
+  .mp .mc-roll .mv-leaves:has(.mr-empty) { min-height:min(170px,22dvh); }
+}

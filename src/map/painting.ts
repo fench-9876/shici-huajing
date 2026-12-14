@@ -2,6 +2,8 @@ import type { MapPoem } from '../data/places';
 import { esc } from './atlas';
 import type { Painting, Photograph } from './guide';
 import { photograph } from './photograph';
+import { imageView } from './imageView';
+import { portrait } from '../ui/portrait';
 import { markFailed, mediaURL as url } from './media';
 import { columns, linkedGlyphs, pager, pages, setPager, splitColumns } from './volume';
 import './painting.css';
@@ -62,13 +64,20 @@ export function createPainting(art:Painting,photo:Photograph|undefined,layer:HTM
   };
   // 净画时移走整层，包括所有竖排字、投影和遮罩。保留原节点，复原时页码和焦点不丢。
   let former:HTMLElement|null=null;
+  let detail:ReturnType<typeof imageView>|undefined;
+  function stopDetail(){
+    detail?.dispose();detail=undefined;
+  }
   function quiet(on:boolean){
     if(on&&!viewer.classList.contains('ma-ready'))return;
     viewer.classList.toggle('ma-quiet',on);
     if(on){
       former=document.activeElement as HTMLElement;
       layer.remove();viewer.focus({preventScroll:true});
+      if(portrait())image.sizes=art.width+'px';
+      detail=imageView(frame,image,()=>quiet(false));
     }else{
+      stopDetail();
       frame.appendChild(layer);
       reflow(); // 净画期间可能转屏，或正文刚载入。
       (former?.isConnected?former:layer).focus({preventScroll:true});
@@ -83,7 +92,7 @@ export function createPainting(art:Painting,photo:Photograph|undefined,layer:HTM
   };
   const suspend=()=>{
     if(!viewer.open)return;
-    now.close(false);former=null;
+    now.close(false);stopDetail();former=null;
     clearTimeout(idle);viewer.close();viewer.classList.remove('ma-ready','ma-quiet','ma-idle');
     image.removeAttribute('src');image.removeAttribute('srcset');
   };
@@ -95,13 +104,13 @@ export function createPainting(art:Painting,photo:Photograph|undefined,layer:HTM
   };
   viewer.onclick=e=>{
     const el=e.target as HTMLElement;
-    if(viewer.classList.contains('ma-quiet'))quiet(false);
+    if(detail){if(!portrait())quiet(false);}
     else if(el.closest('[data-now]'))now.show();
-    else if(el.closest('[data-quiet]'))quiet(true);
+    else if(el.closest('[data-quiet],.ma-peek'))quiet(true);
     else if(el.closest('[data-retry-art]'))load();
   };
   viewer.onkeydown=e=>{
-    if(viewer.classList.contains('ma-quiet')&&(e.key==='Enter'||e.key===' ')){e.preventDefault();quiet(false);}
+    if(detail&&e.target===viewer&&(e.key==='Enter'||e.key===' ')){e.preventDefault();quiet(false);}
   };
   resume();
   return {resume,suspend,get open(){return viewer.open;},close(){
@@ -109,10 +118,12 @@ export function createPainting(art:Painting,photo:Photograph|undefined,layer:HTM
   }};
 }
 
-export const artNav=(art:Painting,label:string,photo?:Photograph)=>'<div class="ma-top"><button data-back>‹ '+esc(label)+'</button>'+
+export const artNav=(art:Painting,label:string,photo?:Photograph,shelf=false)=>'<div class="ma-top"><button data-back>‹ '+esc(label)+'</button>'+
+  (shelf?'<button data-shelf>‹ 百景</button>':'')+
   '<div class="ma-utility"><button data-retry-art>重新载画</button>'+
   (photo?'<button data-now>今景</button>':'')+'<button data-quiet>净画</button>'+
-  '<a download="'+esc(art.title)+'.png" href="'+url(art.original)+'">存画</a></div></div>';
+  '<a download="'+esc(art.title)+'.png" href="'+url(art.original)+'">存画</a></div></div>'+
+  '<button class="ma-peek" aria-label="查看大图"></button>';
 
 export function inscription(q:MapPoem){
   return '<div class="ma-sky"><div class="ma-credit">'+
@@ -139,6 +150,10 @@ export function inscribe(root:HTMLElement,q:MapPoem,text:string){
       linkedGlyphs(s,q.hl)+'</span></div>'
     ).join('');
     setPager(root,Math.floor(start/cap),Math.ceil(parts.length/cap));
+    if(portrait()){
+      const free=sky.clientHeight-Math.max(credit.offsetHeight,area.offsetHeight);
+      sky.style.setProperty('--ink-offset',Math.max(0,Math.floor(free/2))+'px');
+    }
   };
   const size=()=>{
     const {clientWidth:width,clientHeight:h}=sky;

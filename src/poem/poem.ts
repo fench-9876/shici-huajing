@@ -1,5 +1,6 @@
 import { loadAtlas } from '../map/atlas';
 import { reviewButton } from '../ui/community';
+import { portrait } from '../ui/portrait';
 /* 诗页
  * openPoem(id, host, opts) 在 host 内建出诗页，返回一个关闭函数（关闭时播放约 1.2 秒的收起动画后移除自己的节点）。
  * opts.onClose()：用户点“返回星空”或按 Esc；opts.onGo({type:'poem'|'person', id})：走向另一首诗或另一个人。
@@ -53,6 +54,7 @@ export function openPoem(id: string, host: HTMLElement, opts: PoemOpts): () => v
       const r = t.getBoundingClientRect(), tw = tipEl.offsetWidth, th = tipEl.offsetHeight;
       let x = r.right + 12, y = r.top + r.height / 2 - th / 2;
       if (x + tw > ctx.vw - 12) x = r.left - tw - 12;
+      if(portrait()&&x<12){x=(ctx.vw-tw)/2;y=r.top-th-12;}
       y = Math.max(12, Math.min(ctx.vh - th - 12, y));
       tipEl.style.transform = `translate(${x.toFixed(0)}px,${y.toFixed(0)}px)`;
     },
@@ -89,7 +91,8 @@ export function openPoem(id: string, host: HTMLElement, opts: PoemOpts): () => v
     const btn = el('button', 'pm-ctxbtn' + (page.modes.length ? ' low' : ''), {}, '<i></i>写这首诗的时候');
     const panel = contextPanel(id, t => { if (!closing) opts.onGo?.(t); });
     // 纸笺让到左边：按纸宽算缩放，使它落在笺条以外的空处
-    const fit = () => { const g = root.querySelector<HTMLElement>('.pm-read .pm-sheetgrp'); const pw = panel.offsetWidth || 410;
+    const fit = () => { if(portrait())return;
+      const g = root.querySelector<HTMLElement>('.pm-read .pm-sheetgrp'); const pw = panel.offsetWidth || 410;
       const w = g ? g.getBoundingClientRect().width / (parseFloat(root.style.getPropertyValue('--ctxs')) || 1) : ctx.vw * .5;
       const sc = Math.min(.94, (ctx.vw - pw - 70) / w); root.style.setProperty('--ctxs', String(sc)); root.style.setProperty('--ctxx', -(pw / 2) + 'px'); };
     const toggle = (on?: boolean) => { const v = on ?? !root.classList.contains('ctx-on'); if (v) { root.style.removeProperty('--ctxs'); fit(); } root.classList.toggle('ctx-on', v); btn.classList.toggle('on', v); };
@@ -98,7 +101,20 @@ export function openPoem(id: string, host: HTMLElement, opts: PoemOpts): () => v
     panel.querySelector('.pm-cx-x')!.addEventListener('click', () => toggle(false));
     chrome.append(btn, panel);
   }
-  if (page.pano) { const bl = el('div', 'pm-bl'); bl.appendChild(page.pano); chrome.appendChild(bl); }
+  if (page.pano) {
+    const bl = el('div', 'pm-bl'); bl.appendChild(page.pano);
+    chrome.appendChild(bl);
+  }
+  if(page.pano||p.original){
+    const about = el('button','pm-about',{},'题记与出处');
+    about.setAttribute('aria-expanded','false');
+    about.onclick=()=>{
+      const on=about.getAttribute('aria-expanded')!=='true';
+      about.setAttribute('aria-expanded',String(on));
+      about.textContent=on?'收起题记':'题记与出处';
+    };
+    chrome.appendChild(about);
+  }
   root.append(chrome, tipEl);
 
   /* ── 读诗层：任何诗页都可切换 ── */
@@ -107,7 +123,7 @@ export function openPoem(id: string, host: HTMLElement, opts: PoemOpts): () => v
     if (closing || k === mode) return;
     mode = k; modeEl.querySelectorAll<HTMLElement>('button').forEach(b => b.classList.toggle('on', b.dataset.k === k));
     if (k === 'read') {
-      if (!read) { read = readLayer(ctx); read.layout(); root.insertBefore(read.el, chrome); read.burn(); }
+      if (!read) { read = readLayer(ctx); root.insertBefore(read.el, chrome); read.layout(); read.burn(); }
       readTarget = 1; page.el.classList.add('pm-away'); root.classList.add('reading');
       if (page.turn) { page.turn.release(); page.turn.enabled = false; }
     } else {
@@ -123,7 +139,8 @@ export function openPoem(id: string, host: HTMLElement, opts: PoemOpts): () => v
   if (turn) root.classList.add('can-turn');
   on(root, 'pointermove', (e => { const ev = e as PointerEvent; const xn = ev.clientX / ctx.vw * 2 - 1;
     if (drag) { turn?.drag(ev.clientX - drag.x); drag.x = ev.clientX; } else { turn?.aim(xn); page.aim?.(xn); } }) as EventListener);
-  on(root, 'pointerdown', (e => { const ev = e as PointerEvent; if (ev.button !== 0 || (ev.target as HTMLElement).closest('button,.pm-link,.pm-pano,.pm-hit,.pm-stele-hl')) return;
+  on(root, 'pointerdown', (e => { const ev = e as PointerEvent; if (ev.button !== 0 || (ev.target as HTMLElement).closest('button,.pm-link,.pm-pano,.pm-hit,.pm-stele-hl,.pm-strip')) return;
+    if(portrait()&&(ev.target as HTMLElement).closest('.pm-ctx,.pm-where,.pm-nav'))return;
     drag = { x: ev.clientX }; turn?.grab(); if (turn?.enabled) root.classList.add('dragging'); }) as EventListener);
   const up = () => { if (!drag) return; drag = null; turn?.release(); root.classList.remove('dragging'); };
   on(window, 'pointerup', up as EventListener); on(window, 'pointercancel', up as EventListener); on(window, 'blur', up as EventListener);

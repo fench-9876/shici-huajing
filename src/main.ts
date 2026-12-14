@@ -11,6 +11,10 @@ import { createMap, type MapApi } from './map/map';   // 诗词地图（#/map）
 import { createLens } from './ui/lens';
 import { createStory } from './story/story';         // 故事线（#/story/…）
 import { stepOfEvent } from './story/data';
+import { watchKeyboard } from './ui/portrait';
+import './portrait.css';
+
+watchKeyboard();
 
 /* 路由：#/ 作品星空 · #/w/<编号> 星空上展开一首作品 · #/poem/<id> 原有专页（盖在星空之上；关掉回到原处） · #/map 地图 · #/story/anshi[/n] 故事 · #/story/t/<牵连>[/n] */
 const skyHost = document.getElementById('sky-layer')!, poemHost = document.getElementById('poem-layer')!;

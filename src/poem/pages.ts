@@ -6,6 +6,7 @@ import { paint, resFor, inkChars, inkState, texture, type Burnt, burnInk } from 
 import { el, Handscroll, Slips, Life, fogLayer, inkColumn, type ColSpec, type SlipItem } from './carriers';
 import { Scene, Turn } from './scene';
 import { buildSheet, applyGloss, type Sheet } from './sheet';
+import { portrait } from '../ui/portrait';
 
 export const INTRO = 2.8;
 export const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
@@ -40,6 +41,31 @@ export function fitStage(stage: HTMLElement, vw: number, vh: number, W = 1600, H
   return s;
 }
 const stageEl = () => el('div', 'pm-stage');
+// 手机长卷从最右边的题名起读。外层只占实际绘制的纸宽，防止缩放前的空白也参与滚动。
+function strip(content:HTMLElement) {
+  const frame=el('div','pm-strip'),bed=el('div','pm-strip-bed');
+  frame.appendChild(bed);
+  return (w:number,h:number,min:number,left=0,top=0)=>{
+    if(!portrait()){
+      if(frame.parentElement)frame.replaceWith(content);
+      return false;
+    }
+    if(content.parentElement!==bed){
+      content.replaceWith(frame);bed.appendChild(content);
+    }
+    const scale=Math.min(1.1,frame.clientHeight/h,Math.max(min,frame.clientWidth/w));
+    bed.style.width=Math.ceil(w*scale)+'px';bed.style.height=Math.ceil(h*scale)+'px';
+    Object.assign(content.style,{left:-left*scale+'px',top:-top*scale+'px',transform:'scale('+scale+')'});
+    frame.classList.toggle('wide',w*scale>frame.clientWidth+1);
+    return true;
+  };
+}
+function fitCarrier(stage:HTMLElement,c:Ctx,width:number,height:number,top:number,left:number){
+  if(!portrait(c.vw,c.vh))return fitStage(stage,c.vw,c.vh);
+  const s=Math.min((c.vw-24)/width,(c.vh-230)/height);
+  const x=(c.vw-width*s)/2-left*s, y=(c.vh-height*s)/2-top*s;
+  stage.style.transform='translate('+x+'px,'+y+'px) scale('+s+')';
+}
 function glossTips(c: Ctx, root: HTMLElement, gloss?: [string, string][]) {
   if (!gloss) return;
   root.addEventListener('pointerover', e => { const t = (e.target as HTMLElement).closest<HTMLElement>('.pm-gl'); if (t) { const g = gloss[+t.dataset.g!]; c.tip(t, `<b>${g[0]}</b>　${g[1]}`); } });
@@ -79,7 +105,7 @@ export function scrollPage(c: Ctx): Page {
   const top = 900 - 62 - h * K;
   const wrap = el('div', 'pm-carrier', { left: ((1600 - full * K) / 2 + 10) + 'px', top: top + 'px', width: full + 'px', height: h + 'px', transform: `scale(${K})` });
   const drop = el('div', '', { position: 'absolute', inset: '0' }); wrap.appendChild(drop); hold.el.appendChild(wrap);
-  const res = resFor(c.s * K);
+  const res = resFor(portrait() ? .7 : c.s * K);
   const hs = new Handscroll(drop, { w, h, colW, fs: 25, ls: 4, cols, seed: 11, res });
   hs.cols[1].addEventListener('click', c.goAuthor); hs.cols[1].title = '去' + p.author + '处';
   applyGloss(hs.cols, p.gloss); glossTips(c, wrap, p.gloss);
@@ -92,7 +118,7 @@ export function scrollPage(c: Ctx): Page {
   return {
     el: page, scene, turn: scene.turn, theme: 'dark', modes: [['orig', '原貌'], ['read', '读诗']],
     pano: scene.makePano(sc.img, '可左右转看'), where: captionHTML(p),
-    layout() { scene.layout({ x: 0, y: 0, w: c.vw, h: c.vh }); fitStage(stage, c.vw, c.vh); },
+    layout() { scene.layout({ x: 0, y: 0, w: c.vw, h: c.vh }); fitCarrier(stage,c,full*K,h*K,top,wrap.offsetLeft); },
     prepare() { hs.burn(res); },
     intro(t) {
       const d = eout(seg(t, 0, .6));
@@ -136,7 +162,7 @@ export function slipsPage(c: Ctx): Page {
   const top = (900 - sh * K) / 2 - 6;
   const wrap = el('div', 'pm-carrier', { left: ((1600 - full * K) / 2 + 20) + 'px', top: top + 'px', width: full + 'px', height: sh + 'px', transform: `scale(${K})` });
   const drop = el('div', '', { position: 'absolute', inset: '0' }); wrap.appendChild(drop); hold.el.appendChild(wrap);
-  const res = resFor(c.s * K);
+  const res = resFor(portrait() ? .8 : c.s * K);
   const sl = new Slips(drop, { list, h: sh, slipW: sw, gap, fs: 21, ls: 6, res });
   applyGloss(sl.texts, p.gloss); glossTips(c, wrap, p.gloss);
 
@@ -154,7 +180,7 @@ export function slipsPage(c: Ctx): Page {
   return {
     el: page, scene, turn: scene.turn, theme: 'light', modes: [['orig', '原貌'], ['read', '读诗']],
     pano: scene.makePano(sc.img, '可左右转看'), where: captionHTML(p) + legend.outerHTML,
-    layout() { scene.layout({ x: 0, y: 0, w: c.vw, h: c.vh }); fitStage(stage, c.vw, c.vh); },
+    layout() { scene.layout({ x: 0, y: 0, w: c.vw, h: c.vh }); fitCarrier(stage,c,full*K,sh*K,top,wrap.offsetLeft); },
     prepare() { sl.burn(res); },
     intro(t) {
       const d = eout(seg(t, 0, .6));
@@ -234,7 +260,7 @@ export function wallPage(c: Ctx): Page {
       Object.assign(eave.style, { left: -400 + 'px', top: '0', width: (W + 400) + 'px', height: eaveH + 'px' });
       eave.innerHTML = ''; for (let x = 8 * s; x < W + 400; x += 27 * s) eave.appendChild(el('i', '', { left: x + 'px', width: 18 * s + 'px', height: 14 * s + 'px', bottom: (-12 * s) + 'px' }));
       // 字：竖排行书，在墙面居中略偏右
-      const k = s * 1.08; vk = k;
+      const k = portrait(vw,vh)?Math.min(wallW*.88/verse.offsetWidth,(vh-235)/verse.offsetHeight):s * 1.08; vk = k;
       verse.style.transform = `scale(${k})`;
       const vwid = verse.offsetWidth, vht = verse.offsetHeight;
       const vl = (wallW - vwid * k) / 2 + 20 * s, vt = eaveH + (wallH - eaveH - vht * k) * .42;
@@ -305,8 +331,9 @@ export function stelePage(c: Ctx): Page {
   const applyZoom = () => {
     const { vw, vh } = c;
     if (zoomed) { // 走近：碑占满视高的九成
-      const k = Math.min(2.6, vh * .9 / (.375 * geo.phh)), sx = .59 * geo.pw, sy = .70 * geo.phh;
-      ph.style.transform = `translate(${(vw * .42 - geo.left - sx * k).toFixed(1)}px, ${(vh / 2 - sy * k).toFixed(1)}px) scale(${k.toFixed(3)})`;
+      const phone=portrait(vw,vh);
+      const k = Math.min(2.6, (phone?vh-208:vh*.9) / (.375 * geo.phh)), sx = .59 * geo.pw, sy = .70 * geo.phh;
+      ph.style.transform = `translate(${(vw * (phone ? .5 : .42) - geo.left - sx * k).toFixed(1)}px, ${(vh / 2 - sy * k).toFixed(1)}px) scale(${k.toFixed(3)})`;
     } else ph.style.transform = '';
     hl.classList.toggle('on', zoomed); page.classList.toggle('zoomed', zoomed);
   };
@@ -315,10 +342,11 @@ export function stelePage(c: Ctx): Page {
   return {
     el: page, theme: 'dark', modes: [['orig', '原貌'], ['read', '读诗']], turn,
     prepare() { const k = Math.min(c.vw / 1600, c.vh / 900) * 1.05; cols.forEach((d, i) => burnInk(d, { res: resFor(k), seed: 900 + i * 7 })); },
-    where: `<small>照片　${st.credit}<br>文本　${p.src}</small>`,
+    where: `<b class="pm-site-title">${nh}</b><small>照片　${st.credit}<br>文本　${p.src}</small>`,
     layout() {
       const { vw, vh } = c, s = Math.min(vw / 1600, vh / 900);
-      geo.phh = vh; geo.pw = vh * .75; geo.left = Math.max(-geo.pw * .2, vw * .37 - geo.pw * .5);
+      geo.phh = portrait(vw,vh)?vh-44:vh; geo.pw = geo.phh * .75;
+      geo.left = portrait(vw,vh)?vw*.5-geo.pw*.59:Math.max(-geo.pw * .2, vw * .37 - geo.pw * .5);
       Object.assign(ph.style, { width: geo.pw + 'px', height: geo.phh + 'px', top: '0', left: geo.left + 'px' });
       Object.assign(hl.style, { left: '51.5%', top: '51.5%', width: '15.5%', height: '37.5%' });
       const k = s * 1.05, cl = Math.min(vw - CW * k - 60 * s, geo.left + geo.pw * .9 + 20 * s);
@@ -392,9 +420,24 @@ export function originalPage(c: Ctx): Page {
   const foot = el('div', 'pm-ofoot'); foot.append(legend, calls, meta); stage.appendChild(foot);
   let mode = 'tr', reveal = 1;
   const BIG = 1480 / IW;
+  const roll=strip(stage);
+  function layout(){
+    if(portrait()){
+      if(foot.parentElement!==page)page.appendChild(foot);
+      if(mode==='orig')roll(1540,560,1.1,30,170);
+      else roll(1420,806,.72,90,33);
+    }else{
+      roll(1600,900,0);
+      if(foot.parentElement!==stage)stage.appendChild(foot);
+      stage.style.left=stage.style.top='';
+      fitStage(stage,c.vw,c.vh);
+    }
+  }
   const setMode = (k: string) => { mode = k; page.dataset.mode = k;
     box.style.transform = k === 'orig' ? `translate(${(800 - IW * BIG / 2) - IX}px, ${(450 - IH * BIG / 2) - IY}px) scale(${BIG})` : '';
-    hits.style.transform = colhl.style.transform = box.style.transform; };
+    hits.style.transform = colhl.style.transform = box.style.transform;
+    if(page.isConnected&&portrait())layout();
+  };
   const showCol = (i: number | null) => {
     colhl.style.opacity = i == null ? '0' : '1';
     colEls.forEach((d, k) => d.classList.toggle('hl', k === i));
@@ -412,7 +455,7 @@ export function originalPage(c: Ctx): Page {
     mode: setMode,
     // 原迹 3840×1300：开卷前在 <img> 自身上解码完（Safari 里另起的 Image 解码不一定被复用）
     decode: () => img.decode().catch(() => null),
-    layout() { fitStage(stage, c.vw, c.vh); },
+    layout,
     intro(t) {
       bgd.style.opacity = String(sm(seg(t, 0, .6)));
       const d = eout(seg(t, 0, .6)); box.style.opacity = String(seg(t, 0, .3)); box.style.translate = `0 ${(-(1 - d) * 30).toFixed(1)}px`;
@@ -437,13 +480,21 @@ export function readLayer(c: Ctx, opts: { seed?: number } = {}) {
   const layer = el('div', 'pm-read');
   const veil = el('div', 'pm-read-veil');
   const stage = stageEl(); layer.append(veil, stage);
-  const sheet: Sheet = buildSheet(c.poem, { res: resFor(c.s), onAuthor: c.goAuthor, onQuote: c.goQuote, seed: opts.seed });
+  const sheet: Sheet = buildSheet(c.poem, { res: resFor(portrait() ? .75 : c.s), onAuthor: c.goAuthor, onQuote: c.goQuote, seed: opts.seed });
   // 放进 1600×900 舞台中央，过大时等比缩小
   const k = Math.min(1, 1480 / sheet.w, 800 / sheet.h);
-  Object.assign(sheet.el.style, { left: ((1600 - sheet.w * k) / 2) + 'px', top: ((900 - sheet.h * k) / 2 + 6) + 'px', transform: `scale(${k})`, transformOrigin: '0 0' });
+  const paper=strip(sheet.el);
+  function layout(){
+    if(paper(sheet.w,sheet.h,sheet.w*.5>c.vw-20 ? .78 : .5)){
+      stage.style.transform='';
+      return;
+    }
+    Object.assign(sheet.el.style, { left: ((1600 - sheet.w * k) / 2) + 'px', top: ((900 - sheet.h * k) / 2 + 6) + 'px', transform: `scale(${k})`, transformOrigin: '0 0' });
+    fitStage(stage,c.vw,c.vh);
+  }
   stage.appendChild(sheet.el);
   sheet.drop(1); sheet.reveal(0);
-  return { el: layer, sheet, layout() { fitStage(stage, c.vw, c.vh); }, burn() { sheet.burn(); } };
+  return { el: layer, sheet, layout, burn() { sheet.burn(); } };
 }
 export function sheetPage(c: Ctx): Page {
   const r = readLayer(c, { seed: 5 });

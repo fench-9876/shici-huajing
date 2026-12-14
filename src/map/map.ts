@@ -19,6 +19,7 @@ import { regions, regionalViews, regionalLabels, regionAt } from './regions';
 import { Renderer, smooth, type View, type Overlay } from './render';
 import { sealSprite, resetFonts, SEAL_MARGIN } from './tex';
 import { texture } from '../poem/materials';
+import { portrait } from '../ui/portrait';
 
 export interface MapOpts { openPoem(id: string): void; goPerson(name: string): void; goStar(work:number): void; }
 export interface MapApi { show(place?: string, work?:number): void; suspend(): void; hide(): void; }
@@ -62,7 +63,13 @@ export function createMap(host: HTMLElement, opts: MapOpts, atlas:Atlas): MapApi
       </nav>
       <section class="mp-menu mp-paper" hidden></section>
       <div class="mp-legend"><span class="lg1"></span>诗篇多<br><span class="lg2"></span>多处叠印，放大后分开<br><span class="lg3"></span>偶遇　<button data-enc>换一首</button></div>
-      <div class="mp-zoom"><button data-lv="nation">全国</button><i data-lv="nation"></i><em></em><i data-lv="region" title="一方"></i><em></em><i data-lv="city"></i><button data-lv="city">一城</button></div>
+      <div class="mp-zoom">
+        <button data-zoom="out" aria-label="缩小地图">−</button>
+        <button data-lv="nation">全国</button><i data-lv="nation"></i><em></em>
+        <i data-lv="region" title="一方"></i><button class="mp-region" data-lv="region">一方</button>
+        <em></em><i data-lv="city"></i><button data-lv="city">一城</button>
+        <button data-zoom="in" aria-label="放大地图">＋</button>
+      </div>
       <div class="mp-hint">滚轮缩放　·　拖动平移</div>
     </div>`;
   const cvs = host.querySelector<HTMLCanvasElement>('.mp-cv')!, marks = host.querySelector<HTMLDivElement>('.mp-marks')!, geoBox = host.querySelector<HTMLDivElement>('.mp-geo')!;
@@ -70,7 +77,12 @@ export function createMap(host: HTMLElement, opts: MapOpts, atlas:Atlas): MapApi
   const R = new Renderer(cvs);
 
   /* ── 视野 ── */
-  let W = 0, H = 0, dpr = 1, f = 1, shortScreen=false;
+  let W = 0, H = 0, dpr = 1, f = 1, shortScreen=false, phone=false;
+  // 按总览地印的包围盒取景，地图和各地印仍使用同一等比投影。
+  const overview=PLACES.filter(p=>p.lv===1).map(p=>proj(...p.ll!));
+  const xs=overview.map(p=>p[0]), ys=overview.map(p=>p[1]);
+  const west=Math.min(...xs),east=Math.max(...xs),north=Math.min(...ys),south=Math.max(...ys);
+  let nation=VIEWS.nation;
   const v = { cx: VIEWS.nation.c[0], cy: VIEWS.nation.c[1], z: Z_NATION, ox: 0, oy: 0 };
   let anim: null | { k: 'zoom'; tz: number; pivot: XY; anchor: XY } | { k: 'fly'; c0: [number, number]; z0: number; c1: [number, number]; z1: number; t0: number; dur: number; done?: () => void } = null;
   let vel: [number, number] | null = null, dirty = true, shown = false, raf = 0, last = 0;
@@ -90,10 +102,18 @@ export function createMap(host: HTMLElement, opts: MapOpts, atlas:Atlas): MapApi
   const zoomTarget=(at:XY,z:number)=>scale.cap(at,z,v.z,W,H,f,[v.cx,v.cy]);
 
   function resize() {
+    const atHome=Math.abs(v.z-nation.z)<.001&&Math.hypot(v.cx-nation.c[0],v.cy-nation.c[1])<.01;
     W = host.clientWidth || innerWidth; H = host.clientHeight || innerHeight;
     dpr = Math.min(window.devicePixelRatio || 1, 2, 4096 / W, 4096 / H);
     shortScreen=H<=640&&W>H;
     f = Math.min(W / CITY_FRAME.w, (shortScreen?Math.max(H*.76,H-78):H) / CITY_FRAME.h);
+    phone=portrait(W,H);
+    if(phone){
+      const z=clamp(Math.min(W*.83/((east-west)*f), (H-290)/((south-north)*f)),1,2.08);
+      const shift=Math.max(0,155-(H-(south-north)*f*z)/2);
+      nation={c:[(west+east)/2,(north+south)/2-shift/(f*z)],z};
+    }else nation=VIEWS.nation;
+    if(atHome) { [v.cx,v.cy]=nation.c;v.z=nation.z; }
     vel=null;
     if(anim?.k==='zoom')anim=null;
     if(anim?.k!=='fly')placeView([v.cx,v.cy]);
@@ -258,7 +278,7 @@ export function createMap(host: HTMLElement, opts: MapOpts, atlas:Atlas): MapApi
 
   /* ── 点印与句中地名 ── */
   const menu=ui.querySelector<HTMLElement>('.mp-menu')!;
-  const collection=createCollection(ui,atlas,focus);
+  const collection=createCollection(ui,atlas,(id,work)=>focus(id,work,true));
   const hideMenu=()=>{ collection.close();menu.hidden=true; menu.removeAttribute('data-menu'); };
   const recall=document.createElement('button');
   recall.className='mp-recall';
@@ -270,7 +290,16 @@ export function createMap(host: HTMLElement, opts: MapOpts, atlas:Atlas): MapApi
   resetEra.onclick=()=>{closeCard();changeEra(active,'');};
   const cityTools=document.createElement('div');cityTools.className='mp-city-tools';
   cityTools.append(areaNav,resetEra);
-  ui.append(returns,cityTools);
+  const verses=document.createElement('nav');
+  verses.className='mp-verses';verses.hidden=true;
+  verses.setAttribute('aria-label','城中荐读');
+  verses.onclick=e=>{
+    const link=(e.target as HTMLElement).closest('button');
+    const n=byId.get(link?.dataset.site||'');
+    if(n&&link)openCard(n,Number(link.dataset.verse));
+  };
+  ui.append(returns,cityTools,verses);
+  let verseKey='';
   areaNav.onclick=e=>{
     const id=(e.target as HTMLElement).closest('button')?.dataset.area;
     const d=DISTRICTS.find(d=>d.id===id);
@@ -351,12 +380,13 @@ export function createMap(host: HTMLElement, opts: MapOpts, atlas:Atlas): MapApi
     following={to,home};
     returnToPoem();
   }
-  function openCard(n:Node,work?:number,{roll,source}:{roll?:boolean;source?:typeof origin}={}){
+  function openCard(n:Node,work?:number,{roll,source,shelf}:{roll?:boolean;source?:typeof origin;shelf?:boolean}={}){
     closeCard();hideMenu();origin=source;
     const hidden=[...new Set([...n.stack,...n.children.filter(c=>c.p.lv===2&&c.u<.5)])];
     let selected:MapPoem|undefined;
     const reader=createReader(ui,atlas,{
       ...opts,place:n.p,work,roll,origin:source?.card.current?.t,
+      backToShelf:shelf?()=>showMenu('collection'):undefined,
       era:(n.p.inner?n.p.id:n.p.parent)===eraCity?era:'',
       chooseEra(value){changeEra(n.p.id,value);},
       encounter:encounter?.n===n?encounter.q:undefined,
@@ -397,7 +427,8 @@ export function createMap(host: HTMLElement, opts: MapOpts, atlas:Atlas): MapApi
       if(requestId!==req||!shown)return;
       if(!path?.stops.length)throw Error('empty path');
       trailHome=home;
-      trail=makeTrail(ui,path,atlas,{look:flyTo,close:()=>stopTrail(true),page:opts.openPoem,place:focus,star:opts.goPerson,start});
+      trail=makeTrail(ui,path,atlas,{look:flyTo,close:()=>stopTrail(true),page:opts.openPoem,place:focus,
+        star:opts.goPerson,change:()=>{if(phone)dirty=true;},start});
     }catch{
       if(requestId!==req)return;
       menu.hidden=false;menu.innerHTML=`行迹未载入　<button data-trail="${esc(name)}">再试</button>`;
@@ -412,7 +443,7 @@ export function createMap(host: HTMLElement, opts: MapOpts, atlas:Atlas): MapApi
   }
   function goView(k:keyof typeof VIEWS){
     if(k==='city')return town(card?.node.p.inner?card.node.p.id:active||nearestCity());
-    const vista=VIEWS[k];leave();flyTo(vista.c,vista.z,()=>{if(k==='nation')chooseEncounter();});
+    const vista=k==='nation'?nation:VIEWS[k];leave();flyTo(vista.c,vista.z,()=>{if(k==='nation')chooseEncounter();});
   }
   function chooseEncounter(){
     const old=encounter?.n;
@@ -420,6 +451,7 @@ export function createMap(host: HTMLElement, opts: MapOpts, atlas:Atlas): MapApi
     const pool=nodes.filter(n=>{
       if(!n.p.extra||n===old||n.p.lv!==2)return false;
       const [x,y]=toScreen(...n.w);
+      if(phone)return x>28&&x<W-28&&y>154&&y<H-130&&fixed.every(p=>distance(p,[x,y])>40);
       return x>60&&x<W-140&&y>115&&y<H-85&&fixed.every(p=>distance(p,[x,y])>65);
     });
     if(!pool.length)return;
@@ -484,7 +516,7 @@ export function createMap(host: HTMLElement, opts: MapOpts, atlas:Atlas): MapApi
     else if(d?.trail)void startTrail(d.trail);
     else if(d?.find)focus(d.find,d.work?Number(d.work):undefined);
   });
-  function focus(place?:string,work?:number){
+  function focus(place?:string,work?:number,shelf=false){
     // 返回地图保留视野与朝代，收起阅读器及叠读的原篇。只有明确指向作品才回读。
     if(!place){hideMenu();closeCard();return;}
     if(place==='collection')return showMenu('collection');
@@ -502,7 +534,7 @@ export function createMap(host: HTMLElement, opts: MapOpts, atlas:Atlas): MapApi
     }
     leave();
     const z=n.p.lv===3?Z_CITY:Math.min(Math.max(Z_REGION,n.zIn*1.8),scale.limit(n.w,W,H,f));
-    flyTo(n.p.lv===3?centerOf(n.p.parent!):n.w,z,()=>openCard(n,work));
+    flyTo(n.p.lv===3?centerOf(n.p.parent!):n.w,z,()=>openCard(n,work,{shelf}));
   }
 
 
@@ -528,11 +560,11 @@ export function createMap(host: HTMLElement, opts: MapOpts, atlas:Atlas): MapApi
     if(era&&active&&active!==eraCity&&!following&&!trail)changeEra('','');
     const district=active&&z>=220?districtAt(active,[v.cx,v.cy],100):undefined;
     const ov:Overlay={...L,city:active,lines:[],boxes:[]};
-    const rects:Rect[]=shortScreen?[[0,0,W,39],[0,H-40,W,H]]:
+    const rects:Rect[]=phone?[[0,0,W,146],[0,H-72,W,H]]:shortScreen?[[0,0,W,39],[0,H-40,W,H]]:
       [[0,0,active?356:260,105],[W-408,0,W,W<=790?143:77],[0,H-65,300,H]];
     if(!shortScreen&&!active&&W>790)rects.push([W-304,H-62,W,H]);
-    const fade=trail||following?0:1-smooth(1.3,2.2,z);
-    if(fade>.05)rects.push(shortScreen?[9,42,190,121]:W<=790?[12,145,204,228]:[40,111,234,194]);
+    const fade=trail||following?0:1-(phone?smooth(nation.z,2.9,z):smooth(1.3,2.2,z));
+    if(fade>.05)rects.push(phone?[0,H-122,W,H]:shortScreen?[9,42,190,121]:W<=790?[12,145,204,228]:[40,111,234,194]);
     const hit=(r:Rect)=>rects.some(q=>r[0]<q[2]&&r[2]>q[0]&&r[1]<q[3]&&r[3]>q[1]);
     const sel=card?.node;
     const fromId=following?card?.current?.site:undefined;
@@ -553,6 +585,7 @@ export function createMap(host: HTMLElement, opts: MapOpts, atlas:Atlas): MapApi
       }
       n.a=a;
       n.size=p.lv===1?lerp(sizeAt(p,false),sizeAt(p,true),L.w1):sizeAt(p,false);
+      if(phone&&p.lv===1)n.size=Math.min(n.size, W<360?18:21);
       if(encounter?.n===n)n.size=15;
       if(p.lv===3&&compactCity)n.size=13;
       else if(district?.sites.includes(p.id)&&W>790)n.size=19;
@@ -568,6 +601,7 @@ export function createMap(host: HTMLElement, opts: MapOpts, atlas:Atlas): MapApi
       const [x,y]=toScreen(...nodePos(n));
       n.x=x;n.y=y;
       n.vis=n.a>.02&&x>0&&x<W&&y>0&&y<H;
+      if(phone&&!following&&n!==chosen&&(y<143||y>H-(fade>.05?114:67)))n.vis=false;
       if(!following&&n.vis&&n.p.lv===2&&n!==chosen&&n!==encounter?.n){
         let near:Node|undefined,min=Infinity;
         for(const q of vis){
@@ -598,6 +632,7 @@ export function createMap(host: HTMLElement, opts: MapOpts, atlas:Atlas): MapApi
     // 城名印在全城视野中出现，避免与地标或城外的泛咏争夺入口。
     const signatureA=following?0:L.w3*smooth(50,80,z)*(1-smooth(156,199,z));
     visible(signature,signatureA>.02);
+    let verseTop=0;
     if(active&&signatureA>.02){
       if(signatureCity!==active){
         signatureCity=active;
@@ -608,7 +643,12 @@ export function createMap(host: HTMLElement, opts: MapOpts, atlas:Atlas): MapApi
       const [x0,y0]=toScreen(...signatureAt(active));
       const small=W<=790&&H>=W;
       const x=small||shortScreen?W/2-signature.offsetWidth/2:x0+f*42;
-      const y=shortScreen?H-signature.offsetHeight-3:small?Math.min(H-114,H/2+sc()*3.6):y0+f*38;
+      // 长屏在城图上方落款，把原本挤在地印旁的荐句移到图下，仍可直接点入原诗。
+      const half=sc()*4+14;
+      const above=phone&&H/2-half>=214;
+      const y=above?(146+H/2-half-signature.offsetHeight)/2:
+        shortScreen?H-signature.offsetHeight-3:small?Math.min(H-(phone?78+signature.offsetHeight:114),H/2+sc()*3.6):y0+f*38;
+      if(phone&&!card&&signatureA>.95)verseTop=above?H/2+half:y+signature.offsetHeight+6;
       opacity(signature,signatureA);transform(signature,x,y);
       signature.classList.toggle('live',signatureA>.5);
       signature.tabIndex=signatureA>.5?0:-1;
@@ -632,6 +672,22 @@ export function createMap(host: HTMLElement, opts: MapOpts, atlas:Atlas): MapApi
     // 给每城一个固定的荐读次序。先排地名，空间不足时宁可少留一句。
     const samples=(district?.sites||HIGHLIGHTS[active]||[]).map(id=>byId.get(id)!)
       .filter(n=>n.vis&&(!era||n.p.poems.some(q=>age(q)===era)));
+    const count=verseTop?clamp(Math.floor((H-80-verseTop)/48),0,samples.length):0;
+    if(verses.hidden===!!count)verses.hidden=!count;
+    if(count){
+      const key=active+'/'+era+'/'+count;
+      if(key!==verseKey){
+        verseKey=key;
+        verses.innerHTML=samples.slice(0,count).map(({p})=>{
+          const q=era?p.poems.find(q=>age(q)===era)!:p.poems[0];
+          return '<button data-site="'+p.id+'" data-verse="'+q.work+'"><b>'+esc(p.name)+'</b><span>'+
+            esc(verseAt(p,era))+'</span><small>'+esc(q.a)+'</small></button>';
+        }).join('');
+      }
+      const top=Math.round((verseTop+H-80-count*48)/2);
+      set(verses,'top',top+'px');
+      rects.push([0,top,W,top+count*48]);
+    }
     const spotlight=focusMark?.vis?focusMark:undefined;
     const lines=new Set(spotlight?[spotlight]:compactCity||W<=790||card||following?[]:
       samples.slice(0,district||W<1280?2:3));
@@ -739,8 +795,10 @@ export function createMap(host: HTMLElement, opts: MapOpts, atlas:Atlas): MapApi
         if(inBook&&cw>W*.48)x=(W-cw)/2;
         const y=inBook?(H-ch)/2:W<=600 ? (ay>H*.5&&ay>ch+42?Math.max(12,ay-ch-32):Math.min(H-ch-20,Math.max(14,ay+35))) :
           clamp(ay-ch*.45,Math.min(98,H-ch-8),H-ch-32);
-        coversLens=x<155&&y<104&&y+ch>72;
-        el.style.setProperty('--paper-position',`translate3d(${Math.round(x)}px,${Math.round(y)}px,0)`);
+        // 手机上的笺留在上下两排操作之间。键盘收起/弹出时 CSS 可直接重算，不必重绘底图。
+        const top=phone?`clamp(var(--paper-min), ${Math.round(y)}px, var(--paper-max) - 100%)`:`${Math.round(y)}px`;
+        coversLens=!phone&&x<155&&y<104&&y+ch>72;
+        el.style.setProperty('--paper-position',`translate3d(${Math.round(x)}px,${top},0)`);
         if(!n.vis&&!detached)closeCard();
       }
       if(q)for(const m of q.hl||[]){
@@ -751,7 +809,7 @@ export function createMap(host: HTMLElement, opts: MapOpts, atlas:Atlas): MapApi
       }
     }
     host.classList.toggle('covers-lens',coversLens);
-    trail?.draw(ov,toScreen);
+    trail?.draw(ov,toScreen,phone?W:0);
     const lv=L.w3>.5?'city':L.w1>.5?'nation':'region';
     const sub=following?'诗中地名 · '+byId.get(fromId!)!.p.name+'与'+(MENTION_ONLY[following.to]?.name||byId.get(following.to)!.p.name):trail?'诗人行迹':lv==='city'?CITIES[active].name+' · '+(district?.title||CITIES[active].period)+'示意':lv==='region'?(regionAt([v.cx,v.cy])?.title||''):'全国';
     if(titleSmall.textContent!==sub)titleSmall.textContent=sub;
@@ -771,6 +829,11 @@ export function createMap(host: HTMLElement, opts: MapOpts, atlas:Atlas): MapApi
     legend.hidden=fade===0;opacity(legend,fade);
     const pos=clamp(Math.log(z/Z_NATION)/Math.log(Z_CITY/Z_NATION),0,1);
     zoomBar.querySelectorAll<HTMLElement>('i').forEach(i=>i.classList.toggle('on',i.dataset.lv===lv));
+    zoomBar.querySelectorAll<HTMLElement>('button[data-lv]').forEach(b=>{
+      const state=String(b.dataset.lv===lv);
+      if(phone&&b.getAttribute('aria-pressed')!==state)b.setAttribute('aria-pressed',state);
+      else if(!phone&&b.hasAttribute('aria-pressed'))b.removeAttribute('aria-pressed');
+    });
     zoomBar.style.setProperty('--p',pos.toFixed(3));
     R.draw({...v,f,W,H,dpr} as View,ov);
   }
@@ -839,8 +902,13 @@ export function createMap(host: HTMLElement, opts: MapOpts, atlas:Atlas): MapApi
     const [a,b]=[...pts.values()];
     return {d:Math.max(1,distance(a,b)),mid:[(a[0]+b[0])/2,(a[1]+b[1])/2] as XY};
   }
+  const mapButton='.mp-city-seal, .boxlab, .mt-stop';
   host.addEventListener('pointerdown', e => {
-    if ((e.target as HTMLElement).closest('.mp-ui, .mp-city-seal, .boxlab')) return;
+    const target=e.target as HTMLElement;
+    // 地图上的框题、城名和行迹也能作为缩放起点。单指抬起后再确认是点按。
+    if(target.closest(mapButton)){
+      if(!phone||e.pointerType!=='touch')return;
+    }else if(target.closest('.mp-ui'))return;
     hideMenu();
     if(pts.size>=2)return;
     pts.set(e.pointerId,[e.clientX,e.clientY]);
@@ -850,7 +918,7 @@ export function createMap(host: HTMLElement, opts: MapOpts, atlas:Atlas): MapApi
       anim=null;drag=null;pinch=fingers();host.classList.remove('grab');return;
     }
     if(anim?.k==='zoom')anim=null;
-    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0, t: performance.now(), vx: 0, vy: 0, target: e.target as HTMLElement };
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: 0, t: performance.now(), vx: 0, vy: 0, target };
   });
   host.addEventListener('pointermove', e => {
     if(!pts.has(e.pointerId))return;
@@ -889,12 +957,23 @@ export function createMap(host: HTMLElement, opts: MapOpts, atlas:Atlas): MapApi
     const d = drag; drag = null;
     if(e.type!=='pointerup')return;
     if (d.moved > 4) { if (performance.now() - d.t < 80 && Math.hypot(d.vx, d.vy) > 60) vel = [d.vx, d.vy]; return; }
+    const button=d.target.closest<HTMLButtonElement>(mapButton);
+    if(button){button.click();return;}
     const mk = d.target.closest<HTMLElement>('.mk');
     if(following){
       if(mk?.dataset.id===following.to&&!visit.hidden)visitMention();else returnToPoem();
       return;
     }
-    if (mk && (d.target.closest('.sl') || d.target.closest('.nm') || d.target.closest('.lb'))) { const n = byId.get(mk.dataset.id!); if (n) { if (card?.node === n) dismiss(); else openCard(n); } }
+    let n=mk&&d.target.closest('.sl,.nm,.lb')?byId.get(mk.dataset.id!):undefined;
+    if(!n&&phone&&e.pointerType==='touch'&&!card){
+      // 细小地印之间共用空白。直接点中的地名优先，其余取指腹范围内最近的一印。
+      let radius=21;
+      for(const mark of nodes)if(mark.vis&&mark.a>.5){
+        const delta=Math.hypot(mark.x-e.clientX,mark.y-e.clientY);
+        if(delta<radius){radius=delta;n=mark;}
+      }
+    }
+    if(n){if(card?.node===n)dismiss();else openCard(n);}
     else if (!d.target.closest('.mp-city-seal')) dismiss();
   };
   host.addEventListener('pointerup',up);host.addEventListener('pointercancel',up);host.addEventListener('lostpointercapture',up);
@@ -943,7 +1022,12 @@ export function createMap(host: HTMLElement, opts: MapOpts, atlas:Atlas): MapApi
     }
   };
   window.addEventListener('keydown', onKey);
-  zoomBar.addEventListener('click', e => { const lv = (e.target as HTMLElement).dataset.lv as keyof typeof VIEWS | undefined; if (lv) goView(lv==='region'&&v.z>2?(regionAt([v.cx,v.cy])?.key||lv):lv); });
+  zoomBar.addEventListener('click', e => {
+    const {lv,zoom}=(e.target as HTMLElement).dataset;
+    if(zoom)zoomAt(W/2,H/2,zoom==='in'?1.8:1/1.8);
+    else if(lv==='region')goView(v.z>2?(regionAt([v.cx,v.cy])?.key||lv):lv);
+    else if(lv==='nation'||lv==='city')goView(lv);
+  });
   window.addEventListener('resize', () => { if (shown) { resize(); measure(); } });
 
   /* 字体到了再刻印、量字 */

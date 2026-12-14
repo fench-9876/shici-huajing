@@ -62,4 +62,17 @@
   .mp-collection nav button {font-size:13px;}
   .mp-collection header [data-real] {font-size:13px;}
 }
+@media(max-width:680px) and (orientation:portrait){
+  .mp .mp-collection {--pad:var(--phone-side);width:100%;height:100dvh;}
+  .mp-collection header {gap:2px clamp(5px,2vw,14px);padding:var(--phone-top) 0 5px;}
+  .mp-collection header strong {font-size:21px;}
+  .mp-collection header button {min-height:44px;}
+  .mp-collection header [data-close] {min-width:42px;margin-right:-8px;padding:0;}
+  .mp-collection nav {margin-inline:-5px;gap:0;}
+  .mp-collection nav button {flex:1;font-size:clamp(14px,4vw,16px);letter-spacing:.04em;}
+  .mp-sheets {row-gap:22px;padding-block:16px calc(18px + var(--phone-bottom));}
+  .mp-sites {margin-top:6px;}
+  .mp-sites button,.mp-excerpt {min-height:40px;}
+  .mp-excerpt {font-size:16px;width:100%;text-align:left;}
+}
 @media(prefers-reduced-motion:reduce){.mp-collection[open]{animation:none;}}

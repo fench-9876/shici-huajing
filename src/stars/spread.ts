@@ -5,6 +5,8 @@
 import { cn, type Moment } from './data';
 import { T, alpha } from './tokens';
 import { type Tier, tierStyle } from './tiers';
+import { portrait } from '../ui/portrait';
+import { chronicle } from './chronicle';
 
 /** tier：强调层（见 tiers.ts）；why：为何算「相关」（悬停时写出） */
 export interface SpreadItem { id: number; year: number; title: string; dated: boolean; b: number; tier: Tier; why?: string; tail?: boolean; author?: string }
@@ -51,6 +53,8 @@ export function openSpread(host: HTMLElement, o: SpreadOpts): SpreadApi {
   let tierNames = o.tierNames;
   let W = 0, H = 0, dpr = 1, scroll = 0, maxScroll = 0, raf = 0, hoverK = -1, alive = true;
   let items: SpreadItem[] = [], tag = '';
+  let mobileList: ReturnType<typeof chronicle> | undefined;
+  let listDirty = true;
   // 布局结果
   let rects: { x: number; y: number; h: number; t: string; it: SpreadItem }[] = [];
   let hist: number[] = [], cols = 0, xL = 0, xR = 0, tailL = 0, tailR = 0, tailY0 = 0, tailY1 = 0;
@@ -62,6 +66,14 @@ export function openSpread(host: HTMLElement, o: SpreadOpts): SpreadApi {
 
   function layout() {
     W = innerWidth; H = innerHeight; dpr = Math.min(2, devicePixelRatio || 1);
+    if (portrait(W,H)) {
+      if (listDirty) {
+        mobileList ??= chronicle(headEl, o);
+        mobileList(items, tierNames, noteEl.textContent || '');
+        listDirty = false;
+      }
+      return;
+    }
     headBottom = headEl.getBoundingClientRect().bottom || 200;
     cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px';
     const hasTail = items.some(i => i.tail);
@@ -233,13 +245,20 @@ export function openSpread(host: HTMLElement, o: SpreadOpts): SpreadApi {
   // 事件中寻人
   const inp = el.querySelector<HTMLInputElement>('.sp-find input');
   if (inp && o.onSearch) {
-    inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter' && inp.value.trim()) o.onSearch!(inp.value.trim()); });
+    inp.addEventListener('keydown', e => {
+      e.stopPropagation();
+      if (e.key === 'Enter' && !e.isComposing && inp.value.trim()) {
+        if (portrait()) inp.blur();
+        o.onSearch!(inp.value.trim());
+      }
+    });
     el.querySelectorAll<HTMLElement>('[data-p]').forEach(b => b.addEventListener('click', () => { inp.value = b.dataset.p!; o.onSearch!(b.dataset.p!); }));
     el.querySelector('.sp-reset')!.addEventListener('click', () => { inp.value = ''; o.onReset?.(); });
   }
   const onResize = () => layout(); addEventListener('resize', onResize);
 
   function setItems(list: SpreadItem[], inf: string, note: string, empty?: string, t = '', names?: [string, string, string]) {
+    listDirty = true;
     items = list; tag = t; scroll = 0; hoverK = -1; tip.classList.remove('on');
     if (names) tierNames = names;
     info.innerHTML = inf; noteEl.textContent = note;
