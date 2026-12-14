@@ -22,11 +22,21 @@ export type Author = [string, number, number, string, string];
 const BASE = (import.meta as any).env?.BASE_URL ?? './';
 const url = (p: string) => BASE + 'data/' + p;
 
-export async function loadMeta(): Promise<Meta> { return (await fetch(url('meta.json'))).json(); }
+async function readData(file: string) {
+  const signal = typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(60000) : undefined;
+  const response = await fetch(url(file), { signal });
+  if (!response.ok) throw new Error(file + ' 未能载入，HTTP ' + response.status);
+  return response;
+}
+
+export async function loadMeta(): Promise<Meta> { return (await readData('meta.json')).json(); }
 
 export async function loadStars(): Promise<Stars> {
-  const buf = await (await fetch(url('stars.bin'))).arrayBuffer();
-  const dv = new DataView(buf), n = dv.getUint32(4, true);
+  const buf = await (await readData('stars.bin')).arrayBuffer();
+  const dv = new DataView(buf);
+  if (buf.byteLength < 16 || dv.getUint32(0) !== 0x53544152) throw new Error('星表头部错误');
+  const n = dv.getUint32(4, true);
+  if (!n || buf.byteLength !== 16 + n * 13) throw new Error('星表长度错误');
   let o = 16;
   const x = new Float32Array(buf, o, n); o += 4 * n;
   const yu = new Uint16Array(buf, o, n); o += 2 * n;
@@ -39,26 +49,30 @@ export async function loadStars(): Promise<Stars> {
   return { n, x, y, year, author, b, meta, corpus };
 }
 
-export async function loadAuthors(): Promise<Author[]> { return (await fetch(url('authors.json'))).json(); }
+export async function loadAuthors(): Promise<Author[]> { return (await readData('authors.json')).json(); }
 
 /** 题目：先给亮星的（标签用），其余分份载入；onChunk 每到一份回调一次 */
 export class Titles {
   arr: (string | undefined)[];
   done = 0;
+  private chunks = 0;
   constructor(n: number) { this.arr = new Array(n); }
   get(i: number) { return this.arr[i]; }
   async load(meta: Meta, onChunk: () => void) {
-    const br: [number, string][] = await (await fetch(url('titles-bright.json'))).json();
+    this.chunks = meta.titleChunks;
+    // 亮星索引仅用于提早显示标签，缺失时仍从完整题录读取。
+    const br: [number, string][] = await readData('titles-bright.json').then(r => r.json()).catch(() => []);
     for (const [i, t] of br) this.arr[i] = t;
     onChunk();
     await Promise.all(Array.from({ length: meta.titleChunks }, async (_, k) => {
-      const txt = await (await fetch(url(`titles-${k}.txt`))).text();
+      const txt = await (await readData(`titles-${k}.txt`)).text();
       const lines = txt.split('\n'), o = k * meta.titlesPer;
+      if (lines.length !== Math.min(meta.titlesPer, meta.n - o)) throw new Error('题录分片不完整');
       for (let j = 0; j < lines.length; j++) this.arr[o + j] = lines[j];
       this.done++; onChunk();
     }));
   }
-  get ready() { return this.done > 0 && this.arr.length > 0 && this.done >= 4; }
+  get ready() { return this.chunks > 0 && this.done === this.chunks; }
 }
 
 /* 正文分片：gzip 过的 JSON，[[正文（行以 \n 分）, 出处], …] */
@@ -74,13 +88,13 @@ async function gunzipJSON(buf: ArrayBuffer) {
 export function loadText(id: number, shard: number): Promise<[string, string]> {
   const s = Math.floor(id / shard);
   let p = shardCache.get(s);
-  if (!p) { p = fetch(url('text/' + String(s).padStart(3, '0') + '.bin')).then(r => r.arrayBuffer()).then(gunzipJSON); shardCache.set(s, p); p.catch(()=>shardCache.delete(s)); }
+  if (!p) { p = readData('text/' + String(s).padStart(3, '0') + '.bin').then(r => r.arrayBuffer()).then(gunzipJSON); shardCache.set(s, p); p.catch(()=>shardCache.delete(s)); }
   return p.then(a => a[id - s * shard]);
 }
 
 /* 意象：差分 varint 的编号表 */
 export async function loadXiang(k: number): Promise<Uint32Array> {
-  const u8 = new Uint8Array(await (await fetch(url('xiang/' + k + '.bin'))).arrayBuffer());
+  const u8 = new Uint8Array(await (await readData('xiang/' + k + '.bin')).arrayBuffer());
   const out: number[] = []; let prev = -1, v = 0, sh = 0;
   for (let i = 0; i < u8.length; i++) { const c = u8[i]; v |= (c & 127) << sh; if (c & 128) { sh += 7; continue; } prev += v; out.push(prev); v = 0; sh = 0; }
   return Uint32Array.from(out);

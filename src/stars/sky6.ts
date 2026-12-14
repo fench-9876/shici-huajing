@@ -90,6 +90,8 @@ export function createWorkSky(host: HTMLElement, opts: Opts): WorkSkyApi {
 
   let meta: Meta, st: Stars, authors: Author[] = [], R: SkyRenderer | null = null;
   const titles = { t: null as Titles | null };
+  input.disabled = true;
+  let loadFailed = false;
   const view: View = { cx: 0, vy: 0, z: 1, W: innerWidth, H: innerHeight, dpr: Math.min(2, devicePixelRatio || 1) };
   let paused = false, dirty = true, labelDirty = true, lastLabelAt = 0;
   let anim: { from: { cx: number; vy: number; z: number }; to: { cx: number; vy: number; z: number }; t0: number; dur: number } | null = null;
@@ -219,6 +221,7 @@ export function createWorkSky(host: HTMLElement, opts: Opts): WorkSkyApi {
     clampView(view); dirty = labelDirty = true;
   }
   addEventListener('keydown', e => {
+    if (!st || loadFailed) return;
     if (paused || (e.target as HTMLElement)?.tagName === 'INPUT') { if (e.key === 'Escape' && document.activeElement === input) { input.blur(); sug.classList.remove('on'); } return; }
     if (e.key === 'Escape') { if (card) closeCard(); else if (spread) closeSpread(); else if (taken) putBack(); else if (filter) clearFilter(); return; }
     const step = 120 / kOf(view);
@@ -251,7 +254,11 @@ export function createWorkSky(host: HTMLElement, opts: Opts): WorkSkyApi {
     opts.route('#/w/' + id);
   }
   async function showCard(id: number) {
-    if (!st) { pendingCard = id; return; }
+    if (!Number.isSafeInteger(id) || id < 0 || (st && id >= st.n)) { closeCard(); return; }
+    const tok = ++cardTok;
+    // 分享直达时，星表、作者与题名分批抵达。等到这一首的题名可用才制作诗笺。
+    if (!st || !titles.t || (titles.t.get(id) == null && !titles.t.ready)) { pendingCard = id; return; }
+    pendingCard = -1;
     if (card) { card.close(); card = null; }
     sel = id; dirty = true;
     const fromList = spread ? (listX ?? view.W * .25) : null; listX = null;
@@ -261,10 +268,9 @@ export function createWorkSky(host: HTMLElement, opts: Opts): WorkSkyApi {
       const z = Math.max(view.z, 2.2), K = view.H * HY * z;
       flyTo({ z, cx: st.x[id] + (view.W * .22) / K, vy: st.y[id] - .55 / z }, 900);
       await new Promise(r => setTimeout(r, 950));
-      if (sel !== id) return;
+      if (tok !== cardTok || sel !== id) return;
     }
     proj(view, st.x[id], st.y[id], pt);
-    const tok = ++cardTok;
     const [txt, src] = await loadText(id, meta.shard).catch(() => ['（正文未能载入）', '']);
     if (tok !== cardTok) return;
     const a = authors[st.author[id]], bi = st.meta[id] >> 2;
@@ -272,7 +278,7 @@ export function createWorkSky(host: HTMLElement, opts: Opts): WorkSkyApi {
     const basisNote = bi === 0 ? `作于${cn(st.year[id])}年（通行说法）。` : bi === 1 ? `约作于${cn(st.year[id])}年，系年有异说。` : bi === 2 ? `据作者生平估置${a?.[3] ? '（' + a[0] + ' ' + a[3] + '）' : ''}，星位约在${cn(Math.round(st.year[id] / 10) * 10)}年前后，不是确切的写作年份。` : bi === 3 ? `作者生卒不详，按${meta.corpus[st.corpus[id]]}的编次在前后有年可考的作者之间估置，约在${cn(Math.round(st.year[id] / 10) * 10)}年前后。` : bi === 5 ? `${a?.[0] || ''}的集子按写作先后编次，据它在集中的次序、以前后有系年的作品为锚点估置，约在${cn(st.year[id])}年，只是大约。` : n4 ? `${n4}。` : `按所属部类（${a?.[0] || ''}）估置，只是大致的时代。`;
     const xw = meta.xiangWords.filter(w => w.length === 1 && '月柳雁梅菊雪霜雨风花酒山江舟楼云烟鹤竹松泪梦灯'.includes(w) && hasXiang(txt, w)).slice(0, 3);
     card = openCard(cardsEl, {
-      id, title: title(id) || '（题目载入中）', author: a?.[0] || '佚名', dates: a?.[3] || '',
+      id, title: title(id) || '（无题）', author: a?.[0] || '佚名', dates: a?.[3] || '',
       yearText: bi <= 1 ? '系年　' + (bi === 1 ? '约' : '') + cn(st.year[id]) : bi === 5 ? '星位约在　约' + cn(st.year[id]) : bi === 4 && eraText(id) ? '时代　' + eraText(id) : '作年不详',
       basis: meta.basis[bi], footBasis: ['通行说法', '系年有异说', '据作者生平估置', '据总集次序估置', n4 ? '据所属书 / 部类估置' : '据所属部类估置', '据集中次序估置'][bi], prose: (st.meta[id] & 3) === 2, basisNote, src, via: meta.textVia?.[st.corpus[id]] || '据 chinese-poetry 整理本转为简体', notes: meta.workNotes?.[String(id)] || [], doubt: isDoubt(id), text: txt, events: eventsOf(id), xiang: xw, side: (fromList ?? pt.x) > view.W * .5 ? 'left' : 'right', selfAuthor: true, page: meta.curated[String(id)],
     }, { filter: (k, v) => { closeCard(); applyFilter(k, v); }, close: () => closeCard(), page: () => { const pg = meta.curated[String(id)]; if (pg) opts.openPoem(pg); } });
@@ -280,9 +286,13 @@ export function createWorkSky(host: HTMLElement, opts: Opts): WorkSkyApi {
     if (fromList != null) sel = -1;
   }
   let pendingCard = -1, cardTok = 0;
-  function closeCard() {
+  function dismissCard() {
+    pendingCard = -1; ++cardTok;
     if (card) { card.close(); card = null; }
     sel = -1; host.classList.remove('carding'); dirty = true;
+  }
+  function closeCard() {
+    dismissCard();
     if (location.hash.startsWith('#/w/')) opts.route('#/');
   }
   let _evSets: Set<number>[] | null = null;
@@ -566,9 +576,8 @@ export function createWorkSky(host: HTMLElement, opts: Opts): WorkSkyApi {
   edgeW.addEventListener('click', () => toEdge('w')); edgeE.addEventListener('click', () => toEdge('e'));
 
   /* ── 筛选 ── */
-  const ensureTitles = () => new Promise<void>(res => { const t = () => titles.t?.ready ? res() : setTimeout(t, 120); t(); });
   async function applyFilter(kind: Kind, key: string) {
-    if (!st) return;
+    if (!st || loadFailed) return;
     exploring();
     if (taken) putBack(true);
     if (spread) closeSpread(true);
@@ -576,7 +585,14 @@ export function createWorkSky(host: HTMLElement, opts: Opts): WorkSkyApi {
     key = key.trim(); if (!key) return;
     let f: Filter | null = null;
     if (kind === 'ren') f = await personFilter(key);
-    else if (kind === 'xiang') f = await xiangFilter(key);
+    else if (kind === 'xiang') {
+      try { f = await xiangFilter(key); }
+      catch {
+        input.placeholder = '意象未能载入，请稍后重试';
+        input.focus();
+        return;
+      }
+    }
     else if (kind === 'shi') { const ev = findEvent(key); f = ev ? await shiFilter(ev) : null; }
     if (!f) { pill.innerHTML = `<span class="ws-none">没有找到「${esc(key)}」</span>`; pill.classList.add('on'); search.classList.add('hide'); setTimeout(() => { if (!filter) { pill.classList.remove('on'); search.classList.remove('hide'); } }, 1800); return; }
     filter = f; setFlags(); renderPill(); dirty = labelDirty = true; host.classList.add('filtered');
@@ -655,7 +671,8 @@ export function createWorkSky(host: HTMLElement, opts: Opts): WorkSkyApi {
   }
   async function personFilter(name: string): Promise<Filter | null> {
     const as = authorSet(name); if (!as) return null;
-    await ensureTitles();
+    await catalog;
+    if (loadFailed) return null;
     const { main, set } = as;
     const self: number[] = []; for (let i = 0; i < st.n; i++) if (set.has(st.author[i])) self.push(i);
     const { cons, edges } = constellation(self);
@@ -686,7 +703,8 @@ export function createWorkSky(host: HTMLElement, opts: Opts): WorkSkyApi {
     return { kind: 'xiang', key: word, self: ids, rel: new Uint32Array(0), cons: [], info: `诗文中有「${word}」　已标注 ${cnGroup(ids.length)} 首`, legend: [`本身 · 诗文中有${word}`, ''] };
   }
   async function shiFilter(ev: EventMeta): Promise<Filter | null> {
-    await ensureTitles();
+    await catalog;
+    if (loadFailed) return null;
     const self = ev.self.slice(), s = new Set(self);
     const rel = new Set<number>(ev.echoDated.filter(i => !s.has(i)));
     const xA = xOfYear(ev.echoAfter);
@@ -929,33 +947,57 @@ export function createWorkSky(host: HTMLElement, opts: Opts): WorkSkyApi {
     if (labelDirty && (!moving || t - lastLabelAt > 260)) chooseLabels();
     if (dirty || filter || sel >= 0 || taken) { placeLabels(); drawOverlay(); if (dirty) edges(); }
     dirty = false;
-    if (pendingCard >= 0 && titles.t) { const id = pendingCard; pendingCard = -1; showCard(id); }
+    if (pendingCard >= 0 && titles.t && (titles.t.get(pendingCard) != null || titles.t.ready || pendingCard >= st.n)) {
+      void showCard(pendingCard);
+    }
   };
 
   /* ── 载入 ── */
-  (async () => {
+  let graphics = false;
+  const catalog = (async () => {
     resize();
     const [m, s] = await Promise.all([loadMeta(), loadStars()]);
+    if (s.n !== m.n) throw new Error('星表与题录版本不一致');
     meta = m; st = s;
     view.cx = xOfYear(750); view.z = 1; view.vy = 0;
     buildGrid();
+    graphics = true;
     R = new SkyRenderer(glCv, st); R.resize(view.W, view.H, view.dpr); R.setView(view, thr());
+    graphics = false;
     const order = Array.from({ length: st.n }, (_, i) => i).filter(i => st.b[i] >= 140).sort((a, b) => st.b[b] - st.b[a]);
     bright = Int32Array.from(order);
     host.classList.add('ready'); dirty = labelDirty = true;
     raf = requestAnimationFrame(loop);
     authors = await loadAuthors();
     const T = new Titles(st.n); titles.t = T;
-    T.load(meta, () => { labelDirty = true; });
+    input.disabled = false;
     (window as any).__ws = { R, view, st, meta, authors, titles: T, rel: () => filter?.rel, applyFilter, flyTo, frames: () => frames, showCard, takeOut, putBack, xOfYear, proj: (i: number) => { proj(view, st.x[i], st.y[i], pt); return { ...pt }; } };
-  })();
+    await T.load(meta, () => { labelDirty = true; });
+  })().catch(() => {
+    loadFailed = true;
+    cancelAnimationFrame(raf);
+    dismissCard();
+    host.classList.add('unavailable');
+    const note = document.createElement('section');
+    note.className = 'ws-retry';
+    note.setAttribute('role', 'alert');
+    note.innerHTML = '<h2>星图暂未展开</h2><p></p><button type="button">重新载入</button><button type="button">去地图读诗</button>';
+    note.querySelector('p')!.textContent = graphics
+      ? '当前浏览器无法绘制星空。可开启图形加速，或直接翻阅百景。'
+      : '星图资料未能完整载入。请检查网络，或先到地图上读诗。';
+    const [retry, map] = note.querySelectorAll('button');
+    retry.onclick = () => location.reload();
+    map.onclick = () => opts.route('#/map/collection');
+    note.onpointerdown = e => e.stopPropagation();
+    host.append(note);
+  });
 
   return {
-    pause() { paused = true; host.classList.add('paused'); },
+    pause() { paused = true; pendingCard = -1; ++cardTok; host.classList.add('paused'); },
     resume() { paused = false; lastT = 0; host.classList.remove('paused'); dirty = labelDirty = true; },
-    focusPerson(name: string) { const go = () => st && authors.length ? applyFilter('ren', name) : setTimeout(go, 200); go(); },
+    focusPerson(name: string) { void catalog.then(() => { if (!paused && !loadFailed) void applyFilter('ren', name); }); },
     openWork(id: number) { showCard(id); },
-    closeCard() { if (card) { card.close(); card = null; } sel = -1; host.classList.remove('carding'); dirty = true; },
+    closeCard: dismissCard,
     story() { }, storyLook() { }, openEvent() { },
   };
 }

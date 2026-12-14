@@ -22,9 +22,10 @@ function link(label: string, url: string) {
   return a;
 }
 
-function show(pane: Pane, reading?: Reading) {
+function show(pane: Pane, reading?: Reading, trigger?: HTMLElement) {
   if (pane === 'support' && !supportAvailable()) return;
-  if (!panel.open) opener = document.activeElement as HTMLElement;
+  // Safari 不一定会在鼠标点击按钮时移动焦点，记录真正的入口。
+  if (!panel.open) opener = trigger ?? document.activeElement as HTMLElement;
   const title = panel.querySelector('h2')!;
   const content = panel.querySelector<HTMLElement>('.hj-copy')!;
   const foot = panel.querySelector('footer')!;
@@ -86,7 +87,7 @@ function show(pane: Pane, reading?: Reading) {
 export function reviewButton(reading: Reading) {
   const el = document.createElement('button');
   el.type = 'button'; el.className = 'hj-review'; el.textContent = '参与校勘';
-  el.onclick = () => show('review', reading);
+  el.onclick = () => show('review', reading, el);
   return el;
 }
 
@@ -100,9 +101,9 @@ export function installCommunity(sky: HTMLElement) {
   const brand = header.querySelector<HTMLButtonElement>('.hj-brand')!;
   const edit = header.querySelector<HTMLButtonElement>('.hj-edit')!;
   const tip = header.querySelector<HTMLButtonElement>('.hj-tip')!;
-  brand.onclick = () => show('about');
-  edit.onclick = () => show('review');
-  tip.onclick = () => show('support');
+  brand.onclick = () => show('about', undefined, brand);
+  edit.onclick = () => show('review', undefined, edit);
+  tip.onclick = () => show('support', undefined, tip);
   for (const type of ['pointerdown','pointermove','wheel']) header.addEventListener(type, e => e.stopPropagation());
   panel = document.createElement('dialog');
   panel.className = 'hj-panel';
@@ -117,6 +118,7 @@ export function installCommunity(sky: HTMLElement) {
   });
   panel.addEventListener('keydown', e => e.stopPropagation());
   panel.addEventListener('close', () => {
+    if (panel.open) return;
     if (opener?.isConnected) opener.focus({preventScroll:true});
     opener = null;
   });

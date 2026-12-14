@@ -32,7 +32,14 @@ for(let i=0;i*meta.shard<meta.n;i++) {
   textCount+=rows.length;
 }
 assert.equal(textCount,meta.n);
-for(let i=0;i<meta.titleChunks;i++)allow.add('data/titles-'+i+'.txt');
+assert.equal(meta.titleChunks,Math.ceil(meta.n/meta.titlesPer),'题录分片数错误');
+for(let i=0;i<meta.titleChunks;i++){
+  const name='data/titles-'+i+'.txt';
+  assert.equal(read(name).toString().split('\n').length,Math.min(meta.titlesPer,meta.n-i*meta.titlesPer),name);
+  allow.add(name);
+}
+assert.equal(new Set(atlas.paintings.map(art=>art.original)).size,atlas.paintings.length,'原画文件重复');
+assert(atlas.paintings.length>=100,'原画数不足百幅');
 for(const n of meta.xiangWords.keys())allow.add('data/xiang/'+n+'.bin');
 for(const p of atlas.paintings) for(const field of ['original','tile','preview','screen']){
   assert(/^img\/album\/[a-z0-9-]+(?:\.tile|\.screen)?\.(?:png|webp)$/.test(p[field]));
@@ -47,6 +54,7 @@ let bytes=0;
 for(const path of readdirSync(root,{recursive:true}).sort()){
   const stat=lstatSync(resolve(root,path));
   assert(!stat.isSymbolicLink(),path);
+  if(path==='SHA256SUMS.txt'){assert(stat.isFile());continue;}
   if(stat.isDirectory())continue;
   assert(stat.isFile() && stat.size>0 && stat.size<=25*1024*1024, path+' 不是常规文件或超过上限');
   assert(allow.delete(path) || /^assets\/[a-zA-Z0-9_.-]+-[\w-]{6,}\.(?:js|css)$/.test(path), '未审核的文件 '+path);

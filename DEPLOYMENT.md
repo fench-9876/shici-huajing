@@ -8,7 +8,7 @@
 
 ## 腾讯云 EdgeOne Makers
 
-1. 在[腾讯云控制台](https://console.cloud.tencent.com/edgeone)以本人账号创建 Makers 项目，选择免费版和「全球可用区（不含中国大陆）」。按[导入说明](https://cloud.tencent.com/document/product/1552/127369)仅授权本仓库，生产分支选择 main。
+1. 在[腾讯云控制台](https://console.cloud.tencent.com/edgeone/pages)以本人账号创建 Makers 项目，确认符合[套餐用途](https://cloud.tencent.com/document/product/1552/127458)再选择免费版和「全球可用区（不含中国大陆）」。按[导入说明](https://cloud.tencent.com/document/product/1552/127369)仅授权本仓库，生产分支选择 main。
 2. 根目录使用项目根，Node 24.18.0。使用 [edgeone.json](edgeone.json) 中的安装、构建命令和输出目录。手动部署也只上传审核过的 dist 内容。保持 .bin 原始字节，正文分片的 gzip 由客户端解压。
 3. 在生产环境绑定自有域名。按[自定义域名说明](https://cloud.tencent.com/document/product/1552/127404)添加归属校验记录与指定的 CNAME，按[免费证书指南](https://cloud.tencent.com/document/product/1552/127407)完成 HTTPS。先检查该主机名是否已有其他业务，保留原解析以便回退。域名接入条件见[区域说明](https://cloud.tencent.com/document/product/1552/127403)。平台默认网址在大陆有访问限制。
 4. 保留 GitHub Pages 的独立网址。移动、联通、电信各在白天和晚高峰试读，测试星图可操作时间、诗笺、地图正文和 PNG 下载。跨境可用性仍取决于具体网络。切换 DNS 前先确认新站的证书、读诗和校验清单。
@@ -27,3 +27,11 @@
 只在选定的正式环境填写公开值。所有前端变量都会编译进网页，请勿填写密钥。GitHub 修改变量后，在 Actions 对 main 手动运行工作流。Makers 修改后重新部署生产环境。需停用时先在 CNB 删除赞赏码，再清空变量、重建并检查网页。
 
 本地 `npm run test:site` 使用独立的虚拟站点验证显示规则，拦截全部外部访问，不会发起付款。
+
+## 访客验收
+
+使用 Playwright 浏览器测试前，可执行 `npx playwright-core install chromium webkit`，或用 `SITE_BROWSER` 指定对应浏览器的可执行文件。
+
+- 本地运行 `npm run build`，再分别执行 `npm run test:site` 和 `npm run test:site -- --webkit`。测试涵盖移动端、慢网、图形加速不可用、校勘及赞赏显示范围。请用不含赞赏设置的构建做基线测试。
+- 上线后执行 `npm run test:live`。默认验收 GitHub Pages，可以通过 `SITE_URL` 传入以斜杠结尾的 HTTPS 站点地址。若已开放赞赏，另传入 `VITE_SUPPORT_CNB` 核对公开链接。测试会读《枫桥夜泊》、翻画册、实际下载并核对原图，不点击站外链接，也不会提交表单。
+- 同一提交、换行、环境变量与构建工具版本下，可用 `npm run test:live -- --compare` 逐项比较本地与线上清单。清单用来发现文件差异，不能代替对来源和修改历史的审核。

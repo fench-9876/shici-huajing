@@ -19,15 +19,26 @@ const browser=await engine.launch({
 });
 const fixture=mkdtempSync(resolve(tmpdir(),'huajing-check-'));
 const errors=[];
-async function open({mobile=false,base=site,hash='',demo=false}={}){
+async function open({mobile=false,base=site,hash='',demo=false,slowTitles,badStars=false,withoutGL=false}={}){
   const page=await browser.newPage({viewport:mobile?{width:390,height:844}:{width:1440,height:900},hasTouch:mobile});
   page.setDefaultTimeout(16000);
   page.on('pageerror',e=>errors.push(e.message));
-  page.on('console',m=>{if(m.type()==='error')console.warn('console',m.text().slice(0,150))});
-  await page.route('**/*',route=>{
+  page.on('console',m=>{
+    if(withoutGL && m.text().includes('Error creating WebGL context'))return;
+    if(m.type()==='error')console.warn('console',m.text().slice(0,150));
+  });
+  if (withoutGL) await page.addInitScript(() => {
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function(name, ...args) {
+      return name.startsWith('webgl') ? null : getContext.call(this, name, ...args);
+    };
+  });
+  await page.route('**/*',async route=>{
     const path=new URL(route.request().url());
     if(!path.href.startsWith(base)){errors.push('站外请求 '+path.origin+path.pathname);return route.abort();}
     const name=decodeURIComponent(path.pathname.slice(new URL(base).pathname.length))||'index.html';
+    if (slowTitles && name === 'data/titles-0.txt') await slowTitles;
+    if (badStars && name === 'data/stars.bin') return route.fulfill({status:200,body:'<html>not a star table</html>'});
     for(const folder of demo?[fixture,output]:[output]){
       const item=resolve(folder,name);
       if(item.startsWith(folder+sep)&&existsSync(item))return route.fulfill({path:item});
@@ -53,7 +64,7 @@ try{
   await first.locator('.hj-brand').click();
   await visible(first,'dialog[open] a[href="./credits.html"]');
   await first.keyboard.press('Escape');
-  assert.equal(await first.evaluate(()=>document.activeElement?.className),'hj-brand');
+  await first.waitForFunction(()=>document.activeElement?.className==='hj-brand');
   await first.locator('.hj-edit').click();
   assert.match(await first.locator('.hj-panel footer a').getAttribute('href'),/^https:\/\/github.com\/fench-9876\/shici-huajing\/issues\/new\?/);
   await first.getByRole('button',{name:'继续阅读'}).click();
@@ -75,6 +86,37 @@ try{
   await first.keyboard.press('Escape');
   await first.close();
   console.log('通过：无收款设置、校勘、诗笺、地图、子路径。');
+  const delayed=Promise.withResolvers();
+  const shared=await open({hash:'#/w/14660',slowTitles:delayed.promise});
+  await shared.waitForFunction(()=>window.__ws?.titles?.done===3);
+  await hidden(shared,'.ws-card.on');
+  delayed.resolve();
+  await visible(shared,'.ws-card.on .ws-ttl');
+  assert.match(await shared.locator('.ws-card.on .ws-ttl').innerText(),/宇文晁/);
+  await shared.evaluate(()=>{location.hash='#/w/999999999'});
+  await shared.waitForFunction(()=>location.hash==='#/');
+  await hidden(shared,'.ws-card.on');
+  await shared.close();
+  const waiting=Promise.withResolvers();
+  const abandoned=await open({hash:'#/w/14660',slowTitles:waiting.promise});
+  await abandoned.waitForFunction(()=>window.__ws?.titles?.done===3);
+  await abandoned.evaluate(()=>{location.hash='#/'});
+  await visible(abandoned,'.hj-brand');
+  waiting.resolve();
+  await ready(abandoned);
+  await abandoned.waitForFunction(()=>window.__ws.frames()>5);
+  await hidden(abandoned,'.ws-card.on');
+  await abandoned.close();
+  for(const options of [{badStars:true},{withoutGL:true}]){
+    const failed=await open(options);
+    await visible(failed,'.ws-retry');
+    assert.match(await failed.locator('.ws-retry p').innerText(),options.withoutGL?/浏览器/:/网络/);
+    await failed.getByRole('button',{name:'去地图读诗'}).click();
+    await visible(failed,'.mp-collection[open]');
+    assert.equal(await failed.locator('.mp-collection[open] [data-plate]').count(),100);
+    await failed.close();
+  }
+  console.log('通过：题录延迟、离开旧链接、无效编号、错误星表与无 WebGL 时改用画册。');
   process.env.VITE_SUPPORT_SITE=site;
   process.env.VITE_SUPPORT_CNB=sample;
   process.env.VITE_SUPPORT_MOBILE='0';
