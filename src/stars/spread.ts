@@ -9,7 +9,12 @@ import { portrait } from '../ui/portrait';
 import { chronicle } from './chronicle';
 
 /** tier：强调层（见 tiers.ts）；why：为何算「相关」（悬停时写出） */
-export interface SpreadItem { id: number; year: number; title: string; dated: boolean; b: number; tier: Tier; why?: string; tail?: boolean; author?: string }
+export interface SpreadItem {
+  id: number; title: string; author?: string;
+  /** year 是横屏星图排布坐标。年表用 recordedYear 与 basis 判断系年依据。 */
+  year: number; recordedYear: number; basis: number; dated: boolean;
+  b: number; tier: Tier; why?: string; tail?: boolean;
+}
 export interface Segment { a: number; b: number; name: string; sub?: string; approx?: boolean; note?: string }
 export interface SpreadOpts {
   kind: '人' | '事'; name: string; dates?: string; period?: string; info: string;
@@ -58,8 +63,8 @@ export function openSpread(host: HTMLElement, o: SpreadOpts): SpreadApi {
   let tierNames = o.tierNames;
   let W = 0, H = 0, dpr = 1, scroll = 0, maxScroll = 0, raf = 0, hoverK = -1, alive = true;
   let items: SpreadItem[] = [], tag = '';
-  let mobileList: ReturnType<typeof chronicle> | undefined;
-  let listDirty = true, mobile = false;
+  let book: ReturnType<typeof chronicle> | undefined;
+  let bookDirty = true, mobile = false;
   // 布局结果
   let rects: { x: number; y: number; h: number; t: string; it: SpreadItem }[] = [];
   let hist: number[] = [], cols = 0, xL = 0, xR = 0, tailL = 0, tailR = 0, tailY0 = 0, tailY1 = 0;
@@ -79,17 +84,17 @@ export function openSpread(host: HTMLElement, o: SpreadOpts): SpreadApi {
   function layout() {
     // 部分手机的输入法会压缩整个布局视口。只有高度变化时不要把正在阅读的竖版切成桌面画布。
     const wasMobile = mobile;
-    const typing = mobile && innerWidth === W && (H < W || !!mobileList?.page.querySelector('input:focus'));
+    const typing = mobile && innerWidth === W && (H < W || !!book?.page.querySelector('input:focus'));
     mobile = portrait() || typing;
     W = innerWidth; H = innerHeight; dpr = Math.min(2, devicePixelRatio || 1);
     el.classList.toggle('sp-portrait', mobile);
     if (mobile) {
       fitViewport();
-      if (listDirty) {
-        mobileList ??= chronicle(el, o);
-        mobileList.update(items, tierNames, tag, msg?.textContent || '');
-        listDirty = false;
-      }
+      if (bookDirty) {
+        book ??= chronicle(el, o);
+        book.update(items, tierNames, tag, msg?.textContent || '');
+        bookDirty = false;
+      } else book?.reflow();
       return;
     }
     if (wasMobile) {
@@ -274,7 +279,7 @@ export function openSpread(host: HTMLElement, o: SpreadOpts): SpreadApi {
         o.onSearch!(inp.value.trim());
       }
     });
-    el.querySelectorAll<HTMLElement>('[data-p]').forEach(b => b.addEventListener('click', () => { inp.value = b.dataset.p!; o.onSearch!(b.dataset.p!); }));
+    headEl.querySelectorAll<HTMLElement>('[data-p]').forEach(b => b.addEventListener('click', () => { inp.value = b.dataset.p!; o.onSearch!(b.dataset.p!); }));
     el.querySelector('.sp-reset')!.addEventListener('click', () => { inp.value = ''; o.onReset?.(); });
   }
   const onResize = () => layout(); addEventListener('resize', onResize);
@@ -282,16 +287,16 @@ export function openSpread(host: HTMLElement, o: SpreadOpts): SpreadApi {
   viewport?.addEventListener('scroll', fitViewport);
 
   function setItems(list: SpreadItem[], inf: string, note: string, empty?: string, t = '', names?: [string, string, string]) {
-    listDirty = true;
+    bookDirty = true;
     items = list; tag = t; scroll = 0; hoverK = -1; tip.classList.remove('on');
     if (names) tierNames = names;
     info.innerHTML = inf; noteEl.textContent = note;
-    if (inp && (mobile || mobileList)) inp.value = tag;
+    if (inp && (mobile || book)) inp.value = tag;
     // 图例与计数：三层各几首（没有的层不写）
     const cnt = [0, 0, 0]; for (const it of list) cnt[it.tier - 1]++;
     tiersEl.innerHTML = list.length ? cnt.map((n, i) => n && tierNames[i] ? `<span class="t${i + 1}"><i></i>${esc(tierNames[i])} ${n.toLocaleString('en-US')} 首</span>` : '').join('') : '';
     if (msg) { msg.textContent = empty || ''; msg.classList.toggle('on', !!empty); }
-    el.querySelectorAll<HTMLElement>('[data-p]').forEach(b => b.classList.toggle('on', b.dataset.p === tag));
+    headEl.querySelectorAll<HTMLElement>('[data-p]').forEach(b => b.classList.toggle('on', b.dataset.p === tag));
     el.querySelector('.sp-reset')?.classList.toggle('on', !tag);
     layout();
   }
@@ -303,6 +308,7 @@ export function openSpread(host: HTMLElement, o: SpreadOpts): SpreadApi {
     el, setItems,
     get portrait() { return mobile; },
     close() {
+      book?.destroy();
       alive = false; removeEventListener('resize', onResize);
       viewport?.removeEventListener('resize', fitViewport);
       viewport?.removeEventListener('scroll', fitViewport);

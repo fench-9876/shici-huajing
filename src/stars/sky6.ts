@@ -4,7 +4,7 @@
  * 筛选（一次一个）：人 → 星官；象 → 散落的光点；事 → 星云与回响。可以「拿出来」排在眼前。 */
 import './stars.css';
 import { loadMeta, loadStars, loadAuthors, Titles, loadText, loadXiang, cn, cnGroup, hasXiang, type Meta, type Stars, type Author, type Moment } from './data';
-import { SkyRenderer, proj, unproj, kOf, bendOf, thrOf, HY, type View } from './render';
+import { SkyRenderer, proj, unproj, kOf, arcOffset, thrOf, HY, type View } from './render';
 import { drawHorizon } from './horizon';
 import { openCard, type CardApi } from './card';
 import { tierOf, isFamous, linkRule, textLinked, type Tier } from './tiers';
@@ -172,10 +172,10 @@ export function createWorkSky(host: HTMLElement, opts: Opts): WorkSkyApi {
     arcTop = phone ? view.H - safe - 56 : view.H * .8;
     arcRise = phone ? Math.min(16, view.W * .03) : view.H * .13;
     view.hy = phone ? (view.H - safe - 34) / view.H : HY;
-    // 底边刻度是独立的浅弧。窄屏上平移整片星野，不让两侧的星、光雾与题名上下浮动。
-    view.bend = phone ? 0 : .085;
+    // 竖屏弧高随宽度变化，不因屏幕格外高而放大；下方山影与刻度独立。
+    view.bend = phone ? Math.min(9, view.W * .018) / view.H : .085;
     drawHorizon(hz, view.W, view.H, view.dpr, phone ? safe : undefined);
-    R?.resize(view.W, view.H, view.dpr, phone);
+    R?.resize(view.W, view.H, view.dpr);
     clampView(view); dirty = labelDirty = true;
   }
   function clampView(v: { cx: number; vy: number; z: number }) {
@@ -278,7 +278,7 @@ export function createWorkSky(host: HTMLElement, opts: Opts): WorkSkyApi {
     exploring();
     view.z = z2; const K = kOf(view);
     view.cx = w.x - (sx - view.W / 2) / K;
-    const d = (sx - view.W / 2) / (view.W / 2); view.vy = w.y - (view.H * view.hy + bendOf(view, z2) * d * d * view.H - sy) / K;
+    view.vy = w.y - (view.H * view.hy + arcOffset(view, sx) - sy) / K;
     clampView(view); dirty = labelDirty = true;
   }
   addEventListener('keydown', e => {
@@ -305,8 +305,10 @@ export function createWorkSky(host: HTMLElement, opts: Opts): WorkSkyApi {
     // 太密：先推近，不替人乱选
     if (h.n >= 3 && view.z < ZMAX * .45) {
       const w = unproj(view, sx, sy), z = Math.min(ZMAX, view.z * 3);
-      const K = view.H * view.hy * z, d = (sx - view.W / 2) / (view.W / 2);
-      flyTo({ z, cx: w.x - (sx - view.W / 2) / K * .5, vy: w.y - (view.H * view.hy + bendOf(view, z) * d * d * view.H - sy) / K }, 900);
+      const K = view.H * view.hy * z;
+      // 推近后落点向画面中央收一半，竖屏按落点处的弧高对齐。
+      const endX = phone ? view.W / 4 + sx / 2 : sx;
+      flyTo({ z, cx: w.x - (sx - view.W / 2) / K * .5, vy: w.y - (view.H * view.hy + arcOffset(view, endX, z) - sy) / K }, 900);
       return;
     }
     openWork(h.id);
@@ -920,7 +922,7 @@ export function createWorkSky(host: HTMLElement, opts: Opts): WorkSkyApi {
 
   /* ── 展开：生平 / 事件始末 ── */
   const itemOf = (i: number, o: { tier?: Tier; key?: boolean; linked?: boolean; why?: string; tail?: boolean; withAuthor?: boolean } = {}): SpreadItem => ({
-    id: i, year: yearOfX(st.x[i]), title: title(i) || '（无题）', dated: isDated(i), b: st.b[i],
+    id: i, year: yearOfX(st.x[i]), recordedYear: st.year[i], basis: st.meta[i] >> 2, title: title(i) || '（无题）', dated: isDated(i), b: st.b[i],
     tier: o.tier ?? tierOf(st.b[i], !!o.key, !!o.linked), why: o.why, tail: o.tail, author: o.withAuthor ? authorName(i) : undefined,
   });
   /** 生平与事件共用：阶段（含一句说明）、简介、关键时刻 → 展开视图的轴 */
@@ -1103,7 +1105,7 @@ export function createWorkSky(host: HTMLElement, opts: Opts): WorkSkyApi {
     view.cx = xOfYear(750); view.z = 1; view.vy = 0;
     buildGrid();
     graphics = true;
-    R = new SkyRenderer(glCv, st); R.resize(view.W, view.H, view.dpr, phone); R.setView(view, thr());
+    R = new SkyRenderer(glCv, st); R.resize(view.W, view.H, view.dpr); R.setView(view, thr());
     graphics = false;
     const order = Array.from({ length: st.n }, (_, i) => i).filter(i => st.b[i] >= 140).sort((a, b) => st.b[b] - st.b[a]);
     bright = Int32Array.from(order);

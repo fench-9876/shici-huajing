@@ -66,9 +66,9 @@ async function sky(){
       const collisions=boxes.some((b,i)=>b.x<0||b.right>innerWidth+1||b.bottom>innerHeight-65||
         boxes.slice(0,i).some(a=>a.x<b.right&&b.x<a.right&&a.top<b.bottom&&b.top<a.bottom));
       return {rise:view.H*view.bend,ground:row.some((v,i)=>i%4===3&&v>150),collisions,
-        aligned:R.U.uHy.value===view.hy&&R.U.uBend.value===view.bend};
+        aligned:R.U.uPortrait.value&&R.U.uHy.value===view.hy&&R.U.uBend.value===view.bend};
     });
-    assert(layout.rise===0&&!layout.ground&&!layout.collisions&&layout.aligned,w+' 星空 '+JSON.stringify(layout));
+    assert(layout.rise>4&&layout.rise<=9.01&&!layout.ground&&!layout.collisions&&layout.aligned,w+' 星空 '+JSON.stringify(layout));
   }
   await shot('sky');
   const star=await first('.ws-lb.on').getAttribute('data-star');
@@ -82,10 +82,12 @@ async function sky(){
     const before=await track();
     await gesture(292,410,-164,0);
     const after=await track();
-    assert(before.x-after.x>120&&Math.abs(before.y-after.y)<.01,'横移时星位高度应保持不变');
+    const arc=({x})=>{const d=x/195-1;return 390*.018*2*d*d/(1+d*d);};
+    assert(before.x-after.x>120&&Math.abs(before.y-arc(before)-after.y+arc(after))<.05,'星位横移须沿浅弧，边缘不能突然下坠');
     const z=await page.evaluate(()=>window.__ws.view.z);
     await gesture(195,385,65,0,true);
     assert(await page.evaluate(()=>window.__ws.view.z)>z*1.5,'双指放大星空');
+    assert(await page.evaluate(()=>window.__ws.R.U.uBend.value<window.__ws.view.bend*.8),'推近时减小弧度');
     assert.equal(await page.locator('.ws-card,.pm-root').count(),0,'缩放后误点开诗页');
   }
   const search=async term=>{
@@ -93,51 +95,83 @@ async function sky(){
     await tap('.ws-sug.on [data-n="0"]');await wait('.ws-pill.on .ws-takebtn');
     assert.equal(await first('.ws-pill b').textContent(),term);
   };
-  const works='.sc-tabs [data-tab=works]',bio='.sc-tabs [data-tab=timeline]';
-  const offset=s=>first(s).evaluate(e=>e.scrollTop);
+  const offset=()=>first('.sc-body').evaluate(e=>e.scrollTop);
   const closeBook=async()=>{await tap('.sc-back');await gone('.ws-spread');await tap('.ws-pill .ws-x');};
+  const entry=name=>page.locator('.sc-years li').filter({has:page.getByRole('heading',{name,exact:true})}).first();
+  const jump=async name=>{
+    const index=await first('.sc-jump').evaluate((el,n)=>[...el.options].findIndex(o=>o.text.includes(n)),name);
+    assert(index>0,'可跳至'+name);
+    await first('.sc-jump').selectOption({index});await pause(150);
+  };
   const checkBook=async()=>{
     await wait('.sc-book');
     const good=await page.evaluate(()=>{
-      // 模拟聚焦输入框或滚到列表末尾时，浏览器尝试同时滚动外层。
       const sky=document.querySelector('.ws-sky');
       sky.scrollTo(80,80);
       const box=s=>document.querySelector(s).getBoundingClientRect();
-      const page=box('.sp-portrait');
-      const top=box('.sc-head'),tabs=box('.sc-tabs'),body=box('.sc-body:not([hidden])');
+      const page=box('.sp-portrait'),top=box('.sc-head'),body=box('.sc-body');
       return sky.scrollLeft===0&&sky.scrollTop===0&&Math.abs(page.left)<1&&Math.abs(page.right-innerWidth)<1&&
-        Math.abs(page.top-(visualViewport?.offsetTop||0))<1&&
-        top.bottom<=tabs.top+1&&tabs.bottom<=body.top+1&&body.bottom<=innerHeight+1&&
-        !document.querySelector('.sp-head').offsetWidth&&
-        [...document.querySelectorAll('.sc-body:not([hidden]),.sc-title,.sc-tabs')].every(e=>e.scrollWidth<=e.clientWidth+1);
+        Math.abs(page.top-(visualViewport?.offsetTop||0))<1&&top.bottom<=body.top+1&&body.bottom<=innerHeight+1&&
+        !document.querySelector('.sp-head').offsetWidth&&document.querySelectorAll('.sc-body').length===1&&
+        [...document.querySelectorAll('.sc-body,.sc-title,.sc-tools,.sc-years li')].every(e=>e.scrollWidth<=e.clientWidth+1)&&
+        [...document.querySelectorAll('.sc-rail')].every(rail=>rail.clientWidth>100&&rail.scrollHeight<=rail.clientHeight+1);
     });
-    assert(good,'竖版页面应与屏幕对齐，标题、分栏和正文各占一行，不露出底下的星空');
+    assert(good,'年表应与屏幕对齐，标题和正文互不遮挡，每段作品独立横向排布');
   };
   await search('李白');await tap('.ws-takebtn');await wait('.sc-years li');
   await checkBook();await shot('life');
-  if(client){
-    await gesture(198,620,2,-190);
-    assert(await offset('.sc-timeline')>40,'生平应可上下滑读');
-  }
-  await first('.sc-timeline').evaluate(e=>e.scrollTop=340);
-  await tap(works);await checkBook();await tap('.sc-filters [data-tier="1"]');
-  await tap('.sc-next');assert(await page.locator('.sp-works button').count()>40,'可继续读后面的作品');
-  const poem=page.locator('.sp-works button').nth(42);
-  await poem.scrollIntoViewIfNeeded();
-  const reading=await offset('.sc-library');
-  await poem.tap();await wait('.ws-card.on,.pm-root');
+  assert.match(await entry('遇赦').innerText(),/早发白帝城/);
+  await jump('安陆');
+  const row=entry('安陆'),rail=row.locator('.sc-rail');
+  const positions=()=>row.evaluate(li=>({
+    y:li.querySelector('h3').getBoundingClientRect().top,
+    left:li.querySelector('.sc-rail').scrollLeft,
+    others:[...document.querySelectorAll('.sc-rail')].filter(r=>!li.contains(r)).map(r=>r.scrollLeft),
+  }));
+  const start=await positions(),reading=await offset(),box=await rail.boundingBox();
+  assert(reading>100 && box.y>70 && box.y+box.height<844);
+  await row.locator('[data-work]').first().tap();await wait('.pm-root[data-ready]');
+  await tap('.pm-back');await gone('.pm-root');
+  assert(Math.abs(await offset()-reading)<3,'从完整诗页返回应保留当前经历');
+  if(client)await gesture(box.x+box.width*.8,box.y+70,-box.width*.64,0);
+  else await row.getByRole('button',{name:'下一首'}).tap();
+  await pause(200);
+  const end=await positions();
+  assert(end.left>box.width*.75&&Math.abs(start.y-end.y)<1,'翻作品时纵轴应保持原位 '+JSON.stringify(end));
+  assert.deepEqual(end.others,start.others,'其他阶段不应一起横移');
+  assert.match(await row.locator('.sc-num').innerText(),/2 \/ 2/);
+  await shot('life-compare');
+  await row.locator('[data-work]').nth(1).tap();await wait('.ws-card.on,.pm-root');
   await tap('.ws-card.on .ws-x,.pm-root .pm-back');await gone('.ws-card,.pm-root');
-  assert(Math.abs(await offset('.sc-library')-reading)<3,'读诗返回目录位置不变');
-  await tap(bio);assert(Math.abs(await offset('.sc-timeline')-340)<3,'返回年表位置不变');
-  await tap(works);assert(Math.abs(await offset('.sc-library')-reading)<3,'返回分类位置不变');
+  assert(Math.abs(await offset()-reading)<3&&Math.abs((await positions()).left-end.left)<2,'读诗返回时保留两个方向的阅读位置');
+  if(client){
+    await gesture(box.x+80,box.y+110,2,-148);
+    assert(await offset()>reading+65,'从诗笺上也可以纵向阅读年表');
+    assert(Math.abs((await positions()).left-end.left)<2,'竖滑不应换诗');
+  }
+  await jump('作年待考');
+  const tail=entry('作年待考');
+  await tail.locator('input').evaluate(e=>{e.value=e.max;e.dispatchEvent(new Event('input'));});
+  await pause(180);
+  assert(await tail.locator('.sc-rail').evaluate(e=>e.scrollLeft>100000&&Math.abs(e.scrollLeft+e.clientWidth-e.scrollWidth)<2&&e.childElementCount<=7),'大集可直达末首且只渲染邻近作品');
+  const tailY=await offset();
+  await size(844,390);await wait('.sp-head');await size(390,844);await checkBook();
+  assert(Math.abs(await offset()-tailY)<2,'旋转后应回到原先阅读的年表段落');
+  assert(await tail.locator('.sc-rail').evaluate(e=>Math.abs(e.scrollLeft+e.clientWidth-e.scrollWidth)<2),'旋转后仍在末首');
+  assert(Math.abs((await positions()).left-end.left)<2,'已翻过的段落也应恢复');
+  await first('.sc-filter').selectOption('1');
+  assert(await entry('蜀中').isVisible()&&await entry('遇赦').isVisible(),'筛选名篇保留生平');
+  await closeBook();
+  await search('王之涣');await tap('.ws-takebtn');await checkBook();
+  assert.match(await first('.sc-rail').innerText(),/登鹳雀楼/);
   await closeBook();
   await search('安史之乱');await tap('.ws-takebtn');await wait('.sc-years li');
-  await size(320,568);await checkBook();await shot('event');await tap(works);
+  await size(320,568);await checkBook();await shot('event');
+  assert.match(await entry('长安陷落').locator('.sc-rail').innerText(),/旧历八月.*长安/);
   const input=first('.sc-find input');
   if(!live){
-    // 截留第一次全文请求，确保重置确实发生在搜索仍未结束的时候。
-    const delayed='**/data/text/*.bin';
-    const gate=Promise.withResolvers();
+    // 截留全文请求，确保较晚到达的结果不会覆盖读者的重置。
+    const delayed='**/data/text/*.bin',gate=Promise.withResolvers();
     await page.route(delayed,async route=>{await gate.promise;await route.fallback();},{times:1});
     const pending=page.waitForResponse(delayed);
     try{
@@ -146,20 +180,22 @@ async function sky(){
       await tap('.sc-reset');
     }finally{gate.resolve();}
     await pending;await pause(350);
-    assert.match(await first('.sc-status').textContent(),/后世回响/,'旧结果不能覆盖重置后的目录');
+    assert(await entry('后世回响').isVisible(),'重置后回到事件选篇');
   }
   await input.fill('杜甫');
   await size(320,278);await checkBook();await shot('event-input');
   await input.press('Enter');await size(320,568);
-  await page.waitForFunction(()=>document.querySelector('.sp-works button')?.textContent.includes('杜甫'));
-  await checkBook();await shot('event-search');
-  await input.fill('古今無此人');await tap('.sc-find button');await wait('.sc-empty');
-  await gone('.sp-works button');await input.fill('');await wait('.sp-works button');
+  await page.waitForFunction(()=>document.querySelector('.sc-rail button')?.textContent.includes('杜甫'));
+  await checkBook();await jump('长安陷落');await shot('event-search');
+  assert(await entry('长安陷落').locator('.sc-rail').isVisible(),'事件经过和诗应能同屏对照');
+  await input.fill('古今無此人');await tap('.sc-find button');await wait('.sc-status');
+  await gone('.sc-rail');assert(await entry('长安陷落').isVisible(),'无结果也要能读事件');
+  await input.fill('');await wait('.sc-rail');
   await tap('.sc-poets [data-p=杜甫]');await tap('.sc-reset');
   await size(1280,800);await wait('.sp-head');await gone('.sc-book');
-  assert.equal(await page.evaluate(()=>window.__ws.view.bend),.085,'横版仍使用穹顶曲率');
+  assert(await page.evaluate(()=>window.__ws.view.bend===.085&&!window.__ws.R.U.uPortrait.value),'横版仍使用穹顶曲率');
   await size(390,844);await checkBook();assert.equal(await input.inputValue(),'');
-  assert((await first('.sc-status').textContent()).includes('后世回响'),'已重置的搜索不会被旧结果覆盖');
+  assert(await entry('后世回响').isVisible(),'已重置的搜索不会被旧结果覆盖');
   await closeBook();
   await search('月');await tap('.ws-takebtn');await wait('.ws-row .ws-tk');
   if(client){
@@ -167,7 +203,7 @@ async function sky(){
     assert(await first('.ws-row').evaluate(e=>e.scrollLeft>50),'意象应可左右滑读');
   }
   await tap('.ws-back');await tap('.ws-pill .ws-x');
-  console.log('通过星空平移、地景、标题点选、年表、分类与返回、输入法、事件搜索与意象');
+  console.log('通过星空浅弧、地景、标题点选、年表对读、横纵滑动与返回、输入法、事件搜索与意象');
 }
 async function checkImage(photo){
   const mode=photo?'.ma-photo':'.ma-quiet';

@@ -6,28 +6,39 @@
  */
 import * as THREE from 'three';
 import type { Stars } from './data';
+import { portrait } from '../ui/portrait';
 
 export interface View { cx: number; vy: number; z: number; W: number; H: number; dpr: number; hy: number; bend: number }
 export const HY = 0.885;           // 地平线在屏幕高度上的位置（比例）
-export const bendOf = (v: View, z = v.z) => v.bend / Math.pow(z, 0.85);
+const bendOf = (v: View, z = v.z) => v.bend / Math.pow(z, 0.85);
 export const kOf = (v: View) => v.H * v.hy * v.z;
+/** 竖屏用 2d²/(1+d²) 过渡，同样的弧高在屏边只有抛物线一半的斜率。
+ * 题名、连线、点选和缩放共用这里的高度，与下方顶点着色器一致。 */
+export function arcOffset(v: View, sx: number, z = v.z) {
+  const d = (sx - v.W / 2) / (v.W / 2);
+  const rise = bendOf(v, z) * d * d * v.H;
+  return portrait(v.W, v.H) ? rise * 2 / (1 + d * d) : rise;
+}
 /** 屏幕坐标（CSS px） */
 export function proj(v: View, x: number, y: number, out: { x: number; y: number }) {
-  const K = kOf(v), sx = v.W / 2 + (x - v.cx) * K, d = (sx - v.W / 2) / (v.W / 2);
-  out.x = sx; out.y = v.H * v.hy - (y - v.vy) * K + bendOf(v) * d * d * v.H; return out;
+  const K = kOf(v), sx = v.W / 2 + (x - v.cx) * K;
+  out.x = sx; out.y = v.H * v.hy - (y - v.vy) * K + arcOffset(v, sx); return out;
 }
 export function unproj(v: View, sx: number, sy: number) {
-  const K = kOf(v), d = (sx - v.W / 2) / (v.W / 2);
-  return { x: v.cx + (sx - v.W / 2) / K, y: v.vy + (v.H * v.hy + bendOf(v) * d * d * v.H - sy) / K };
+  const K = kOf(v);
+  return { x: v.cx + (sx - v.W / 2) / K, y: v.vy + (v.H * v.hy + arcOffset(v, sx) - sy) / K };
 }
 /** 某一缩放下，亮度多少的星能单独看见 */
 export const thrOf = (z: number) => 0.54 - 0.51 * Math.min(1, Math.max(0, Math.log(z) / Math.log(16)));
 
 const COMMON = /* glsl */`
 uniform vec2 uRes; uniform float uRingB, uRelB, uDpr, uCx, uVy, uK, uBend, uZ, uThr, uTime, uFilter, uDim, uHy;
+uniform bool uPortrait;
 vec2 proj(vec2 p) {
   float sx = uRes.x * .5 + (p.x - uCx) * uK; float d = (sx - uRes.x * .5) / (uRes.x * .5);
-  return vec2(sx, uRes.y * uHy - (p.y - uVy) * uK + uBend * d * d * uRes.y);
+  float rise = uBend * d * d * uRes.y;
+  if (uPortrait) rise = rise * 2. / (1. + d * d);
+  return vec2(sx, uRes.y * uHy - (p.y - uVy) * uK + rise);
 }
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 vec3 tint(float genre, float h) {
@@ -182,7 +193,7 @@ export class SkyRenderer {
     this.geo.setAttribute('aM', new THREE.BufferAttribute(st.meta, 1, false));
     this.flags = new Uint8Array(n); this.flAttr = new THREE.BufferAttribute(this.flags, 1, false); this.flAttr.setUsage(THREE.DynamicDrawUsage);
     this.geo.setAttribute('aFl', this.flAttr);
-    this.U = { uRingB: { value: 0 }, uRelB: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uDpr: { value: 1 }, uCx: { value: 0 }, uVy: { value: 0 }, uK: { value: 1 }, uBend: { value: 0 }, uZ: { value: 1 }, uThr: { value: .5 }, uTime: { value: 0 }, uFilter: { value: 0 }, uDim: { value: 1 }, uHy: { value: HY } };
+    this.U = { uRingB: { value: 0 }, uRelB: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uDpr: { value: 1 }, uCx: { value: 0 }, uVy: { value: 0 }, uK: { value: 1 }, uBend: { value: 0 }, uPortrait: { value: false }, uZ: { value: 1 }, uThr: { value: .5 }, uTime: { value: 0 }, uFilter: { value: 0 }, uDim: { value: 1 }, uHy: { value: HY } };
     const add = { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation, depthTest: false, depthWrite: false, transparent: true, glslVersion: THREE.GLSL3 } as const;
     this.starMat = new THREE.RawShaderMaterial({ vertexShader: STAR_VS, fragmentShader: STAR_FS, uniforms: this.U, ...add });
     this.hazeMat = new THREE.RawShaderMaterial({ vertexShader: HAZE_VS, fragmentShader: HAZE_FS, uniforms: { ...this.U, uScale: { value: this.scale }, uNebula: { value: 0 }, uPad: { value: 0 } }, ...add });
@@ -201,7 +212,9 @@ export class SkyRenderer {
   private makeRT(w: number, h: number) {
     return new THREE.WebGLRenderTarget(Math.max(2, w), Math.max(2, h), { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false });
   }
-  resize(W: number, H: number, dpr: number, phone = false) {
+  resize(W: number, H: number, dpr: number) {
+    const phone = portrait(W, H);
+    this.U.uPortrait.value = phone;
     this.renderer.setPixelRatio(dpr); this.renderer.setSize(W, H, false);
     [this.rtA, this.rtB, this.rtF, this.rtF2].forEach(r => r?.dispose());
     // 先在屏外多画出横向卷积所需的光雾，模糊后只取中间。否则屏边像素会被拉成色带。

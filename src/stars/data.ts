@@ -1,5 +1,5 @@
 /* 作品星空的数据（由 tools/build_works.mjs 生成，放在 public/data/）
- * 星表一次取来（约 4 MB）；题目分几份渐次载入；正文按 1000 篇一份，点开才取。 */
+ * 星表一次取来（约 4 MB）；题目分几份渐次载入；正文按 1000 篇一份，按需载入。 */
 
 /** 时间轴上的关键时刻：[年, 短名, 一句说明, 题中字样?] */
 export type Moment = [number, string, string, string[]?];
