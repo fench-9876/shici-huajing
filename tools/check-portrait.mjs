@@ -1,11 +1,11 @@
-// 手机竖屏交互验收。默认拦截到本地 dist，--live 只读访问已发布的 Pages。
+// 手机竖屏交互验收。默认拦截到本地 dist，--live 只读访问已发布的站点。
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
 import { chromium, webkit } from 'playwright-core';
 
 const wk=process.argv.includes('--webkit'), live=process.argv.includes('--live');
-const base=live?'https://fench-9876.github.io/shici-huajing/':'https://example.org/shici-huajing/';
+const base=live?(process.env.SITE_URL||'https://fench-9876.github.io/shici-huajing/'):'https://example.org/shici-huajing/';
 const output=resolve('dist'),engine=wk?webkit:chromium;
 const bin=process.env.HOME+'/Library/Caches/ms-playwright/chromium_headless_shell-1217/chrome-headless-shell-mac-arm64/chrome-headless-shell';
 const browser=await engine.launch({
@@ -37,11 +37,11 @@ async function shot(name){
   await page.screenshot({path:resolve(dir,name+'.png'),scale:'css',animations:'disabled'});
 }
 const client=wk?null:await page.context().newCDPSession(page);
+const emit=(type,points,firstId=1)=>client.send('Input.dispatchTouchEvent',{type,
+  touchPoints:points.map(([x,y],id)=>({x,y,id:id+firstId,radiusX:4,radiusY:4}))});
 // 由 Chromium 分发真实的多点触控序列，覆盖松开一指后继续移动的路径。
 async function gesture(x,y,dx,dy,pinch=false){
   if(!client)return;
-  const emit=(type,points,firstId=1)=>client.send('Input.dispatchTouchEvent',{type,
-    touchPoints:points.map(([x,y],id)=>({x,y,id:id+firstId,radiusX:4,radiusY:4}))});
   const at=t=>pinch?[[x-36-dx*t,y-dy*t],[x+36+dx*t,y+dy*t]]:[[x+dx*t,y+dy*t]];
   await emit('touchStart',at(0));
   for(let i=1;i<=8;i++){await emit('touchMove',at(i/8));await pause(18);}
@@ -50,6 +50,67 @@ async function gesture(x,y,dx,dy,pinch=false){
     await emit('touchMove',[[x-24-dx,y-dy+8]]);
   }
   await pause(110);await emit('touchEnd',[]);await pause(320);
+}
+
+// 从当前视野里选取无题签遮挡的实际星点，用触屏坐标点选，核对打开的作品编号。
+async function starTaps(){
+  const zoom=async z=>{
+    await page.evaluate(z=>window.__ws.flyTo({cx:window.__ws.xOfYear(750),vy:.38*(1-1/z),z},1),z);
+    await page.waitForFunction(z=>Math.abs(window.__ws.R.U.uZ.value-z)<.001,z);
+    await pause(350);
+  };
+  const sample=kind=>page.evaluate(kind=>{
+    const {st,view,proj,R,meta}=window.__ws;
+    const points=[],threshold=R.U.uThr.value-.05;
+    for(let id=0;id<st.n;id++){
+      if(Math.abs(st.x[id]-view.cx)*view.H*view.hy*view.z>view.W/2)continue;
+      const {x,y}=proj(id);
+      if(y>90&&y<view.H-50)points.push({id,x,y,b:st.b[id]/255});
+    }
+    for(const p of points.sort((a,b)=>b.b-a.b)){
+      if(p.x<45||p.x>view.W-50||p.y<145||p.y>view.H-100||meta.curated[p.id])continue;
+      const dx=kind==='offset'?19:0;
+      if(!document.elementFromPoint(p.x+dx,p.y)?.matches('.ws-gl'))continue;
+      const near=points.filter(q=>q!==p&&Math.hypot(q.x-p.x,q.y-p.y)<(dx?50:10));
+      if(kind==='dim'&&!(p.b<threshold&&near.length===0))continue;
+      if(kind==='dense'&&!(p.b>=threshold&&near.filter(q=>q.b>=threshold).length>=2))continue;
+      if(kind==='offset'&&(near.length||!document.elementFromPoint(p.x+26,p.y)?.matches('.ws-gl')))continue;
+      if(near.some(q=>Math.hypot(q.x-p.x,q.y-p.y)<2))continue;
+      return p;
+    }
+  },kind);
+  async function read(kind,drift=false){
+    const p=await sample(kind);
+    assert(p,'应能找到测试星点 '+kind);
+    const {x,y,id}=p, before=await page.evaluate(()=>({...window.__ws.view}));
+    if(drift&&client){
+      await emit('touchStart',[[x,y]]);
+      for(const dx of [2,-2,2,-2,1])await emit('touchMove',[[x+dx,y+1]]);
+      await emit('touchEnd',[]);
+    }else await page.touchscreen.tap(x+(kind==='offset'?19:0),y);
+    await page.waitForFunction(()=>location.hash.startsWith('#/w/'));
+    assert.equal(await page.evaluate(()=>location.hash),'#/w/'+id,'应点中目标作品 '+kind);
+    await wait('.ws-card.on');await tap('.ws-card.on .ws-x');await gone('.ws-card');
+    assert.deepEqual(await page.evaluate(()=>({...window.__ws.view})),before,'点星读诗不应改变视野');
+    return p;
+  }
+  // Chromium 从捏合结束的位置直接点星，WebKit 先推至相同量级。
+  if(client){
+    await zoom(1);
+    const z=await page.evaluate(()=>window.__ws.view.z);
+    await gesture(195,385,65,0,true);
+    assert(await page.evaluate(()=>window.__ws.view.z)>z*1.5,'双指放大星空');
+    assert(await page.evaluate(()=>window.__ws.R.U.uBend.value<window.__ws.view.bend*.8),'推近时减小弧度');
+    assert.equal(await page.locator('.ws-card,.pm-root').count(),0,'缩放后误点开诗页');
+  }else await zoom(3);
+  await read('dim');
+  await zoom(5);
+  await read('dense',true);
+  await zoom(26);
+  const isolated=await read('offset');
+  await page.touchscreen.tap(isolated.x+26,isolated.y);await pause(150);
+  await page.touchscreen.tap(90,798);await pause(150);
+  assert.equal(await page.evaluate(()=>location.hash),'#/','点空白和地景不应选中星点');
 }
 async function sky(){
   await page.goto(base);
@@ -72,6 +133,7 @@ async function sky(){
   }
   await shot('sky');
   const star=await first('.ws-lb.on').getAttribute('data-star');
+  assert.equal(await first('.ws-lb.on').evaluate(el=>getComputedStyle(el,'::before').pointerEvents),'none','题签光晕不能遮住星点');
   await tap('.ws-lb.on[data-star="'+star+'"]');
   await page.waitForFunction(()=>location.hash.startsWith('#/w/')||location.hash.startsWith('#/poem/'));
   if(page.url().includes('#/w/')){
@@ -84,11 +146,6 @@ async function sky(){
     const after=await track();
     const arc=({x})=>{const d=x/195-1;return 390*.018*2*d*d/(1+d*d);};
     assert(before.x-after.x>120&&Math.abs(before.y-arc(before)-after.y+arc(after))<.05,'星位横移须沿浅弧，边缘不能突然下坠');
-    const z=await page.evaluate(()=>window.__ws.view.z);
-    await gesture(195,385,65,0,true);
-    assert(await page.evaluate(()=>window.__ws.view.z)>z*1.5,'双指放大星空');
-    assert(await page.evaluate(()=>window.__ws.R.U.uBend.value<window.__ws.view.bend*.8),'推近时减小弧度');
-    assert.equal(await page.locator('.ws-card,.pm-root').count(),0,'缩放后误点开诗页');
   }
   const search=async term=>{
     await tap('.ws-search input');await first('.ws-search input').fill(term);
@@ -203,7 +260,9 @@ async function sky(){
     assert(await first('.ws-row').evaluate(e=>e.scrollLeft>50),'意象应可左右滑读');
   }
   await tap('.ws-back');await tap('.ws-pill .ws-x');
-  console.log('通过星空浅弧、地景、标题点选、年表对读、横纵滑动与返回、输入法、事件搜索与意象');
+  // 点星会缓存正文分片，放在上面的延迟请求测试之后。
+  await starTaps();
+  console.log('通过星空浅弧、地景、题名与放大后点星、年表对读、横纵滑动与返回、输入法、事件搜索与意象');
 }
 async function checkImage(photo){
   const mode=photo?'.ma-photo':'.ma-quiet';

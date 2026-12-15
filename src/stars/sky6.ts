@@ -61,6 +61,7 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const ease = (t: number) => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 const ZMAX = 26;
+const TAP_SLOP = 8;  // 竖屏轻触允许的最大偏移，单位为 CSS 像素
 const ZHU = 'rgba(214,96,66,';
 
 export function createWorkSky(host: HTMLElement, opts: Opts): WorkSkyApi {
@@ -105,6 +106,12 @@ export function createWorkSky(host: HTMLElement, opts: Opts): WorkSkyApi {
   const defaultHint = input.placeholder;
 
   /* ── 时间刻度 ── */
+  function arcY(sx: number) {
+    const u = (sx - view.W / 2) / (view.W * .46);
+    return arcTop + arcRise * u * u;
+  }
+  // 刻度带宽 16px，触控范围止于它的上沿，涵盖两侧弧线之上的星点。
+  const inSky = (x: number, y: number) => x >= 0 && x < view.W && y >= 0 && y < arcY(x) - 8;
   const xOfYear = (yr: number) => { const f = yr - meta.y0, i = clamp(Math.floor(f), 0, meta.knots.length - 2); return meta.knots[i] + (meta.knots[i + 1] - meta.knots[i]) * (f - i); };
   const yearOfX = (x: number) => { const k = meta.knots; let lo = 0, hi = k.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (k[m] <= x) lo = m; else hi = m; } return meta.y0 + lo + (x - k[lo]) / Math.max(1e-9, k[hi] - k[lo]); };
 
@@ -126,20 +133,31 @@ export function createWorkSky(host: HTMLElement, opts: Opts): WorkSkyApi {
   }
   const pt = { x: 0, y: 0 };
   const thr = () => thrOf(view.z);
-  const pickable = (i: number) => st.b[i] / 255 >= thr() - .05 || (filter != null && R != null && (R.flags[i] === 1 || R.flags[i] === 2));
-  /** 光标附近最近的可见星；n = 10px 内的可见星数（太密时改为推近） */
-  function nearest(sx: number, sy: number, rad = 16) {
+  /** 只在投影后的屏幕坐标中判定距离。n 只统计 10px 内的亮星，避免暗星触发推近。 */
+  function nearest(sx: number, sy: number) {
+    const rad = phone ? 22 : 16, threshold = thr() - .05;
     const w = unproj(view, sx, sy), K = kOf(view), r = rad / K * 1.3;
-    let best = -1, bd = rad * rad, n = 0;
+    let best = -1, bd = phone ? Infinity : rad * rad, n = 0, direct = false;
     query(w.x - r, w.x + r, w.y - r * 1.6, w.y + r * 1.6, i => {
-      if (!pickable(i)) return;
+      const b = st.b[i] / 255, flag = filter && R ? R.flags[i] : 0;
+      const bright = b >= threshold || flag === 1 || flag === 2 || (phone && flag === 3);
+      if (!phone && !bright) return;
       proj(view, st.x[i], st.y[i], pt); const dx = pt.x - sx, dy = pt.y - sy, d = dx * dx + dy * dy;
-      if (d < 100) n++;
-      // 亮星稍稍优先
-      const dd = d - st.b[i] / 255 * 40;
-      if (dd < bd) { bd = dd; best = i; }
+      let score: number;
+      if (phone) {
+        if (!inSky(pt.x, pt.y)) return;
+        // 着色器在阈值以下仍画出小星点。暗星的触控范围随放大逐渐增加，
+        // 远景中则留小些，以免银河里的微光抢走亮星附近的点击。
+        const radius = bright ? rad : Math.min(rad, 4 * view.z);
+        if (d > radius * radius) return;
+        // 点在星心 2px 内只比较距离。手指落在星间时偏向醒目、已筛中的作品。
+        score = d;
+        if (d > 4) score += (bright ? (1 - b) * 36 : 64) + (filter && !flag ? 100 : 0);
+      } else score = d - b * 40;  // 横屏沿用原来的亮星优先规则
+      if (bright && d < 100) n++;
+      if (score < bd) { bd = score; best = i; direct = d <= 4; }
     });
-    return { id: best, n };
+    return { id: best, n, direct };
   }
 
   /* ── 文字：题目、作者、年 ── */
@@ -228,7 +246,10 @@ export function createWorkSky(host: HTMLElement, opts: Opts): WorkSkyApi {
       }
     }
     if (drag && e.pointerId === drag.id) {
-      const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.moved += Math.abs(dx) + Math.abs(dy);
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      // 手指未离开轻触范围前，保持星图与按下位置不动，避免累计抖动变成拖动。
+      if (phone && !drag.moved && Math.hypot(dx, dy) <= TAP_SLOP) return;
+      drag.moved += Math.abs(dx) + Math.abs(dy);
       if (drag.moved > 4) exploring();
       const K = kOf(view); view.cx -= dx / K; view.vy += dy / K; clampView(view);
       drag.x = e.clientX; drag.y = e.clientY; hist.push([performance.now(), dx, dy]); if (hist.length > 6) hist.shift();
@@ -241,16 +262,17 @@ export function createWorkSky(host: HTMLElement, opts: Opts): WorkSkyApi {
     if (touches.delete(e.pointerId) && touches.size === 1) {
       const [[id, point]] = touches;
       // 只剩一指时可以继续平移，松开时不选星。
-      drag = { ...point, id, moved: 10 }; hist.length = 0;
+      drag = { ...point, id, moved: TAP_SLOP + 1 }; hist.length = 0;
       return;
     }
     if (!drag || e.pointerId !== drag.id) return;
     host.classList.remove('grab');
     const was = drag; drag = null;
     if (e.type !== 'pointerup') return;
-    if (phone && was.moved <= 8) {
+    if (phone && !was.moved) {
+      if (Math.hypot(e.clientX - was.x, e.clientY - was.y) > TAP_SLOP) return;
       if (was.star != null) openWork(was.star);
-      else click(e.clientX, e.clientY);
+      else click(was.x, was.y);
       return;
     }
     const now = performance.now(), recent = hist.filter(h => now - h[0] < 90);
@@ -299,11 +321,11 @@ export function createWorkSky(host: HTMLElement, opts: Opts): WorkSkyApi {
   /* ── 点选 ── */
   function click(sx: number, sy: number) {
     if (taken) return;
-    if (phone && sy > arcTop - 12) return;
+    if (phone && !inSky(sx, sy)) return;
     const h = nearest(sx, sy);
     if (h.id < 0) { if (card) closeCard(); return; }
-    // 太密：先推近，不替人乱选
-    if (h.n >= 3 && view.z < ZMAX * .45) {
+    // 竖屏仅在全景中点到多颗亮星之间时先推近；点中星心或已放大就直接读诗。
+    if (h.n >= 3 && (phone ? view.z === 1 && !h.direct : view.z < ZMAX * .45)) {
       const w = unproj(view, sx, sy), z = Math.min(ZMAX, view.z * 3);
       const K = view.H * view.hy * z;
       // 推近后落点向画面中央收一半，竖屏按落点处的弧高对齐。
@@ -329,7 +351,8 @@ export function createWorkSky(host: HTMLElement, opts: Opts): WorkSkyApi {
     const fromList = spread ? (listX ?? view.W * .25) : null; listX = null;
     // 不在视野里时先转过去（从展开的列表里点开时不转）
     proj(view, st.x[id], st.y[id], pt);
-    if (fromList == null && (pt.x < view.W * .08 || pt.x > view.W * .92 || pt.y < 40 || pt.y > arcTop)) {
+    const outside = phone ? !inSky(pt.x, pt.y) : pt.x < view.W * .08 || pt.x > view.W * .92 || pt.y < 40 || pt.y > arcTop;
+    if (fromList == null && outside) {
       const z = Math.max(view.z, 2.2), K = view.H * view.hy * z;
       flyTo({ z, cx: st.x[id] + (view.W * .22) / K, vy: st.y[id] - .55 / z }, 900);
       await new Promise(r => setTimeout(r, 950));
@@ -554,7 +577,7 @@ export function createWorkSky(host: HTMLElement, opts: Opts): WorkSkyApi {
     }
     // 刻度弧（拿出来时让开）
     if (taken) c.globalAlpha = 1 - (taken.back ? 1 - clamp((performance.now() - taken.t0) / 1500, 0, 1) : clamp((performance.now() - taken.t0) / 800, 0, 1)) * .85;
-    const span = W * .46, arcY = (sx: number) => { const u = (sx - W / 2) / span; return arcTop + arcRise * u * u; };
+    const span = W * .46;
     c.lineWidth = 16; c.strokeStyle = 'rgba(120,135,160,.045)'; c.beginPath();
     for (let sx = W / 2 - span; sx <= W / 2 + span; sx += 8) { sx === W / 2 - span ? c.moveTo(sx, arcY(sx)) : c.lineTo(sx, arcY(sx)); } c.stroke();
     c.lineWidth = 1; c.strokeStyle = 'rgba(180,190,205,.12)'; c.beginPath();

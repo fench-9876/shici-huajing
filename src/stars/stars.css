@@ -279,7 +279,7 @@
   .ws-sky:not(.carding,.spreading,.taking,.paused,.grab) .ws-lb.on:not(.outside) { pointer-events:auto; cursor:pointer; }
   .ws-sky .ws-lb.before { text-align:right; }
   .ws-sky .ws-lb::before {
-    content:""; position:absolute; inset:-12px; z-index:-1;
+    content:""; position:absolute; inset:-12px; z-index:-1; pointer-events:none;
     background:radial-gradient(ellipse closest-side,#050913b8 20%,#05091370 62%,transparent);
   }
   .ws-sky .ws-lb :is(b,small) {
