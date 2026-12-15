@@ -153,7 +153,7 @@ export function installCommunity(sky: HTMLElement) {
   header.className = 'hj-community';
   header.innerHTML = `<button type="button" class="hj-brand" aria-label="关于诗词画境" aria-haspopup="dialog">诗词画境</button>
   <nav aria-label="参与项目"><button type="button" class="hj-edit" aria-haspopup="dialog">参与校勘</button>
-  <span class="hj-dot" aria-hidden="true">·</span><button type="button" class="hj-tip" aria-haspopup="dialog" aria-label="赞赏诗词画境"><span>赞赏</span><i aria-hidden="true">赏</i></button></nav>`;
+  <span class="hj-dot" aria-hidden="true">·</span><button type="button" class="hj-tip" aria-haspopup="dialog" aria-label="赞赏诗词画境"><i aria-hidden="true">赏</i></button></nav>`;
   // 按钮不参与画布的命中与缩放。首屏之外先隐藏，再插入文档。
   const brand = header.querySelector<HTMLButtonElement>('.hj-brand')!;
   const edit = header.querySelector<HTMLButtonElement>('.hj-edit')!;

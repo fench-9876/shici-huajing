@@ -69,28 +69,49 @@ async function starTaps(){
     }
     for(const p of points.sort((a,b)=>b.b-a.b)){
       if(p.x<45||p.x>view.W-50||p.y<145||p.y>view.H-100||meta.curated[p.id])continue;
-      const dx=kind==='offset'?19:0;
+      const dx=kind==='offset'?19:kind==='nearer'?3:0;
       if(!document.elementFromPoint(p.x+dx,p.y)?.matches('.ws-gl'))continue;
       const near=points.filter(q=>q!==p&&Math.hypot(q.x-p.x,q.y-p.y)<(dx?50:10));
+      if(kind==='nearer'){
+        // 指尖离暗星 3px，亮星更远。旧的亮度加权仍可能选到亮星。
+        const distance=q=>Math.hypot(q.x-p.x-dx,q.y-p.y);
+        if(p.b>=threshold||near.some(q=>distance(q)<4.5)||!near.some(q=>q.b>=threshold&&distance(q)<6))continue;
+      }
       if(kind==='dim'&&!(p.b<threshold&&near.length===0))continue;
       if(kind==='dense'&&!(p.b>=threshold&&near.filter(q=>q.b>=threshold).length>=2))continue;
       if(kind==='offset'&&(near.length||!document.elementFromPoint(p.x+26,p.y)?.matches('.ws-gl')))continue;
       if(near.some(q=>Math.hypot(q.x-p.x,q.y-p.y)<2))continue;
-      return p;
+      if(kind==='slide'){
+        const to=near.find(q=>!meta.curated[q.id]&&Math.hypot(q.x-p.x,q.y-p.y)>5&&
+          !points.some(r=>r!==q&&Math.hypot(q.x-r.x,q.y-r.y)<2));
+        if(!to)continue;
+        return {...p,to};
+      }
+      return {...p,dx};
     }
   },kind);
   async function read(kind,drift=false){
     const p=await sample(kind);
     assert(p,'应能找到测试星点 '+kind);
     const {x,y,id}=p, before=await page.evaluate(()=>({...window.__ws.view}));
+    const preview=page.waitForFunction(id=>{
+      const el=document.querySelector('.ws-preview:not([hidden])');
+      if(!el||el.dataset.star!==String(id))return false;
+      const {x,y}=window.__ws.proj(id),box=el.getBoundingClientRect();
+      return {visible:box.left>=0&&box.right<=innerWidth&&box.top>0&&box.bottom<innerHeight&&
+        (box.bottom<y-40||box.top>y+40),title:el.querySelector('b').textContent,author:el.querySelector('small').textContent};
+    },id);
     if(drift&&client){
       await emit('touchStart',[[x,y]]);
       for(const dx of [2,-2,2,-2,1])await emit('touchMove',[[x+dx,y+1]]);
       await emit('touchEnd',[]);
-    }else await page.touchscreen.tap(x+(kind==='offset'?19:0),y);
+    }else await page.touchscreen.tap(x+p.dx,y);
+    const seen=await (await preview).jsonValue();
+    assert(seen.visible&&seen.title&&seen.author,'抬手后应在指尖之外看见对应的篇名与作者');
     await page.waitForFunction(()=>location.hash.startsWith('#/w/'));
     assert.equal(await page.evaluate(()=>location.hash),'#/w/'+id,'应点中目标作品 '+kind);
     await wait('.ws-card.on');await tap('.ws-card.on .ws-x');await gone('.ws-card');
+    await gone('.ws-preview:not([hidden])');
     assert.deepEqual(await page.evaluate(()=>({...window.__ws.view})),before,'点星读诗不应改变视野');
     return p;
   }
@@ -106,6 +127,23 @@ async function starTaps(){
   await read('dim');
   await zoom(5);
   await read('dense',true);
+  await read('nearer');
+  if(client){
+    const {x,y,id,to}=await sample('slide');
+    const before=await page.evaluate(()=>({...window.__ws.view}));
+    const shown=i=>wait('.ws-preview[data-star="'+i+'"]:not([hidden])');
+    await emit('touchStart',[[x,y]]);await shown(id);await pause(320);
+    await emit('touchMove',[[to.x,to.y]]);await shown(to.id);
+    await shot('sky-aim');
+    await emit('touchEnd',[]);
+    await wait('.ws-card.on');
+    assert.equal(await page.evaluate(()=>location.hash),'#/w/'+to.id,'松手打开最后预览的作品');
+    await tap('.ws-card.on .ws-x');await gone('.ws-card');
+    assert.deepEqual(await page.evaluate(()=>({...window.__ws.view})),before,'滑选不应平移星图');
+    await emit('touchStart',[[x,y]]);await shown(id);await emit('touchCancel',[]);
+    await gone('.ws-preview:not([hidden])');await pause(320);
+    assert.equal(await page.evaluate(()=>location.hash),'#/','取消手势不应打开诗页');
+  }
   await zoom(26);
   const isolated=await read('offset');
   await page.touchscreen.tap(isolated.x+26,isolated.y);await pause(150);

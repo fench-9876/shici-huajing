@@ -45,6 +45,7 @@ try {
   console.log('主页与星图已载入，共', n, '篇。源码', source);
   await page.keyboard.press('Escape');
   if (process.env.VITE_SUPPORT_CNB || process.env.VITE_SUPPORT_DIGEST) {
+    assert.equal(await page.locator('.hj-tip').innerText(),'赏');
     const clicked = [];
     page.on('request',r=>{if(/\/(?:api\/support|support\.json)$/.test(r.url())) clicked.push(r.url());});
     assert.equal(await page.evaluate(()=>performance.getEntriesByType('resource').some(r=>/\/(?:api\/support|support\.json)$/.test(r.name))),false);

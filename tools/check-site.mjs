@@ -20,8 +20,9 @@ const browser=await engine.launch({
 });
 const fixture=mkdtempSync(resolve(tmpdir(),'huajing-check-'));
 const errors=[];
-async function open({mobile=false,base=site,hash='',demo=false,slowTitles,badStars=false,withoutGL=false}={}){
-  const page=await browser.newPage({viewport:mobile?{width:390,height:844}:{width:1440,height:900},hasTouch:mobile});
+async function open({mobile=false,base=site,hash='',demo=false,slowTitles,badStars=false,withoutGL=false,lateStyle=false}={}){
+  const viewport=mobile?{width:390,height:844}:lateStyle?{width:1483,height:888}:{width:1440,height:900};
+  const page=await browser.newPage({viewport,hasTouch:mobile,deviceScaleFactor:lateStyle?2:1});
   page.setDefaultTimeout(16000);
   page.on('pageerror',e=>errors.push(e.message));
   page.on('console',m=>{
@@ -38,6 +39,12 @@ async function open({mobile=false,base=site,hash='',demo=false,slowTitles,badSta
     const path=new URL(route.request().url());
     if(!path.href.startsWith(base)){errors.push('站外请求 '+path.origin+path.pathname);return route.abort();}
     const name=decodeURIComponent(path.pathname.slice(new URL(base).pathname.length))||'index.html';
+    if(lateStyle && name==='index.html'){
+      // 固定复现脚本先执行、样式随后生效，避免依赖本机网速或缓存。
+      const html=readFileSync(resolve(output,name),'utf8');
+      return route.fulfill({contentType:'text/html',body:html.replace(/<link (?=[^>]*href="[^"]*assets\/[^"]+\.css")/, '<link data-late media="not all" ')});
+    }
+    if(lateStyle && name==='fonts/song-400.woff2')await new Promise(resolve=>setTimeout(resolve,350));
     if (slowTitles && name === 'data/titles-0.txt') await slowTitles;
     if (badStars && name === 'data/stars.bin') return route.fulfill({status:200,body:'<html>not a star table</html>'});
     for(const folder of demo?[fixture,output]:[output]){
@@ -58,7 +65,48 @@ async function ready(page) {
   await page.waitForFunction(()=>window.__ws?.titles?.ready);
   await page.evaluate(()=>document.fonts.ready);
 }
+async function coldStart(mobile){
+  const p=await open({mobile,lateStyle:true});
+  await ready(p);
+  assert.equal(await p.locator('#sky-layer').evaluate(e=>getComputedStyle(e).position),'static');
+  await p.locator('link[data-late]').evaluate(el=>{ el.media='all'; });
+  const aligned=()=>p.waitForFunction(()=>{
+    const sky=document.querySelector('#sky-layer'),{view:v,R}=window.__ws;
+    const rect=sky.getBoundingClientRect(),{uRes,uDpr,uPortrait,uHy,uBend}=R.U;
+    return getComputedStyle(sky).position==='fixed' && rect.width===v.W && rect.height===v.H &&
+      uRes.value.x===v.W && uRes.value.y===v.H && uDpr.value===v.dpr &&
+      uPortrait.value===v.phone && uHy.value===v.hy && uBend.value===v.bend &&
+      ['.ws-gl','.ws-ov','.ws-hz'].every(s=>{
+        const el=sky.querySelector(s);
+        return el.clientWidth===v.W && el.clientHeight===v.H &&
+          el.width===Math.floor(v.W*v.dpr) && el.height===Math.floor(v.H*v.dpr);
+      });
+  });
+  await aligned();
+  assert.deepEqual(await p.evaluate(()=>[__ws.view.W,__ws.view.H,__ws.view.phone]),mobile?[390,844,true]:[1483,888,false]);
+  // 只比较刻度层中央一小块，排除星光闪烁。字体就绪后首屏应与重新排版后相同。
+  const year=()=>p.evaluate(async()=>{
+    await document.fonts.ready;
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    const {view:v}=window.__ws,c=document.querySelector('.ws-ov').getContext('2d');
+    const ink=c.getImageData((v.W/2-60)*v.dpr,v.arcTop*v.dpr,120*v.dpr,22*v.dpr).data;
+    return ink.reduce((sum,n,i)=>i%4===3?sum+n:sum,0);
+  });
+  const firstYear=await year();
+  assert(firstYear>0);
+  await picture(p,mobile?'cold-phone':'cold-wide');
+  // 只改容器，不触发 window.resize。
+  await p.locator('#sky-layer').evaluate(e=>{e.style.inset='16px 10px 24px';});
+  await aligned();
+  await p.locator('#sky-layer').evaluate(e=>{e.style.inset='';});
+  await aligned();
+  assert.equal(await year(),firstYear,'首次显示的年代字形不应依赖后续缩放或转屏');
+  await p.close();
+}
 try{
+  await coldStart(false);
+  await coldStart(true);
+  console.log('通过：首次样式延迟和容器单独变高变宽时，星图、刻度、地景与投影同步。');
   const first=await open();
   await ready(first);
   await hidden(first,'.hj-tip');
@@ -129,8 +177,9 @@ try{
   writeFileSync(resolve(fixture,'support.json'),record);
   const p=await open({demo:true});
   await ready(p);
-  await visible(p,'.hj-tip span');
-  await hidden(p,'.hj-tip i');
+  await visible(p,'.hj-edit');
+  await visible(p,'.hj-tip i');
+  assert.equal(await p.locator('.hj-tip').innerText(),'赏');
   await p.waitForFunction(()=>Number(getComputedStyle(document.querySelector('.ws-gl')).opacity)>.98);
   await picture(p,'first');
   assert.equal(await p.locator('.hj-code img').count(),0);

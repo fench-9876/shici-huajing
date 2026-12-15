@@ -21,14 +21,14 @@
 .hj-community nav button { padding-inline: 7px; letter-spacing: .16em; text-shadow: inherit; }
 .hj-community button:hover, .hj-community button:focus-visible { color:#fff4d6; }
 .hj-dot { opacity: .62; margin: 0 3px; }
-.hj-community:not(.with-tip) .hj-dot, .hj-tip i,
-.exploring .hj-community.with-tip :is(.hj-dot, .hj-edit, .hj-tip span) { display: none; }
-.exploring .hj-tip i {
+.hj-community:not(.with-tip) .hj-dot,
+.exploring .hj-community.with-tip :is(.hj-dot, .hj-edit) { display: none; }
+.hj-tip i {
   display: inline-grid; place-items: center; width: 21px; height: 21px;
   font: 14px/1 var(--kai); letter-spacing: 0; color: #d6987e;
   border: 1px solid #bf816aaa; border-radius: 3px; background: #1c1515aa;
 }
-.exploring .hj-tip:is(:hover,:focus-visible) i { color:#ffcfb3; border-color: currentColor; }
+.hj-tip:is(:hover,:focus-visible) i { color:#ffcfb3; border-color: currentColor; }
 .exploring .hj-brand { opacity: .68; }
 .exploring .hj-edit { color: var(--ws-ink-3); }
 .hj-review, .pm-nav button.hj-review, .ms-src button.hj-review {

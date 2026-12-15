@@ -1,4 +1,5 @@
 /* 地平线：远山与树影（静止的前景，不随天空转动）。只在尺寸变化时重画。 */
+import { sizeCanvas, type SkyFrame } from './view';
 const rng = (s: number) => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 
 function ridge(W: number, seed: number, oct: [number, number][]) {
@@ -12,13 +13,13 @@ export function groundTop(W: number, H: number) {
   return (x: number) => { const u = (x - W / 2) / (W / 2); return H * (.935 - .105 * Math.pow(Math.abs(u), 1.7) * (u < 0 ? 1.02 : 1.08) + n(x)); };
 }
 
-export function drawHorizon(cv: HTMLCanvasElement, W: number, H: number, dpr: number, safeBottom?: number) {
-  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
-  const c = cv.getContext('2d')!; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
+export function drawHorizon(cv: HTMLCanvasElement, frame: SkyFrame) {
+  const { W, H, phone, safe } = frame;
+  const c = cv.getContext('2d')!;
+  sizeCanvas(c, frame);
   // 窄屏的山影以屏宽为尺度，底边单独铺到安全区，不让高屏把山谷拉成深凹。
-  const phone = safeBottom != null;
   const height = phone ? Math.min(242, W * .56) : H;
-  const offset = phone ? H - height - safeBottom - 5 : 0;
+  const offset = phone ? H - height - safe - 5 : 0;
   const near = groundTop(W, height);
   const far = ridge(W, 31, [[2.2, .012], [5.3, .006], [12, .0025]]);
   const farTop = (x: number) => { const u = (x - W / 2) / (W / 2); return offset + height * (.905 - .07 * Math.pow(Math.abs(u), 2) + far(x)); };
