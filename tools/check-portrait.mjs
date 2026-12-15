@@ -99,13 +99,19 @@ async function sky(){
   const checkBook=async()=>{
     await wait('.sc-book');
     const good=await page.evaluate(()=>{
+      // 模拟聚焦输入框或滚到列表末尾时，浏览器尝试同时滚动外层。
+      const sky=document.querySelector('.ws-sky');
+      sky.scrollTo(80,80);
       const box=s=>document.querySelector(s).getBoundingClientRect();
+      const page=box('.sp-portrait');
       const top=box('.sc-head'),tabs=box('.sc-tabs'),body=box('.sc-body:not([hidden])');
-      return top.bottom<=tabs.top+1&&tabs.bottom<=body.top+1&&body.bottom<=innerHeight+1&&
+      return sky.scrollLeft===0&&sky.scrollTop===0&&Math.abs(page.left)<1&&Math.abs(page.right-innerWidth)<1&&
+        Math.abs(page.top-(visualViewport?.offsetTop||0))<1&&
+        top.bottom<=tabs.top+1&&tabs.bottom<=body.top+1&&body.bottom<=innerHeight+1&&
         !document.querySelector('.sp-head').offsetWidth&&
         [...document.querySelectorAll('.sc-body:not([hidden]),.sc-title,.sc-tabs')].every(e=>e.scrollWidth<=e.clientWidth+1);
     });
-    assert(good,'竖版标题、分栏与正文应各占一行，无横向溢出或桌面重叠');
+    assert(good,'竖版页面应与屏幕对齐，标题、分栏和正文各占一行，不露出底下的星空');
   };
   await search('李白');await tap('.ws-takebtn');await wait('.sc-years li');
   await checkBook();await shot('life');

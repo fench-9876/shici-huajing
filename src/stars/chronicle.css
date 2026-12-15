@@ -3,7 +3,7 @@
 .ws-sky .ws-spread.sp-portrait > :not(.sc-book),
 .ws-spread.sp-portrait .sc-book [hidden] { display:none; }
 body:has(.sp-portrait) .lens-sw.ls-sky { visibility:hidden; }
-.ws-sky:has(.sp-portrait) { touch-action:pan-y; }
+.ws-sky:has(.sp-portrait) { overflow:clip; touch-action:pan-y; }
 .ws-sky:has(.sp-portrait) :is(.ws-bar,.ws-legend) { visibility:hidden; }
 .ws-sky .ws-spread.sp-portrait {
   bottom:auto; overflow:hidden; touch-action:pan-y; transition:opacity .23s;

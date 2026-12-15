@@ -237,6 +237,8 @@
 .ws-row { display:contents; }
 .ws-tkcap span:last-child {display:none;}
 @media (max-width:680px) and (orientation:portrait) {
+  /* 光晕和淡出的题签会越过屏边。外层只裁切，避免输入框获焦时浏览器把整片星空滚走。 */
+  .ws-sky { overflow:clip; }
   .ws-sky .ws-bar { left:var(--phone-side); right:var(--phone-side); top:calc(var(--phone-top) + 53px); }
   .ws-sky .ws-bar :is(.ws-search,.ws-pill) {
     width:100%; max-width:none; height:44px; background:rgba(8,13,21,.84);
