@@ -1,4 +1,5 @@
 import './community.css';
+import { portrait } from './portrait';
 import { project, cnbDestination, correction, isSupportSite, readSupport, type Reading } from './publication';
 
 // 只有部署者配置了公开主页且当前网址匹配时才呈现。预览、离线与普通分支默认关闭。
@@ -9,7 +10,9 @@ const cnb = cnbDestination(env.VITE_SUPPORT_CNB || '', site, page);
 const digest = env.VITE_SUPPORT_DIGEST || '';
 const direct = isSupportSite(site, page) && /^[a-f0-9]{64}$/.test(digest);
 const desktop = matchMedia('(hover: hover) and (pointer: fine)');
-const supportAvailable = () => Boolean((direct || cnb) && (desktop.matches || env.VITE_SUPPORT_MOBILE === '1'));
+const mobileSupport = env.VITE_SUPPORT_MOBILE;
+const supportAvailable = () => Boolean((direct || cnb) &&
+  (desktop.matches || mobileSupport === '1' || (!mobileSupport && portrait())));
 const source = /^[a-f\d]{40}$/.test(env.VITE_SOURCE_COMMIT || '')
   ? project + '/tree/' + env.VITE_SOURCE_COMMIT : project;
 
@@ -128,7 +131,7 @@ function show(pane: Pane, reading?: Reading, trigger?: HTMLElement) {
     foot.append(link('在 GitHub 校勘 ↗', draft.href));
   } else {
     title.textContent = '赞赏诗词画境';
-    button('继续看星图', () => panel.close());
+    button(location.hash.startsWith('#/map') ? '继续看地图' : '继续看星图', () => panel.close());
     if (direct) {
       paragraph('感谢你支持诗词整理与校勘。阅读始终免费。');
       void openCode(content, foot);
@@ -148,7 +151,7 @@ export function reviewButton(reading: Reading) {
   return el;
 }
 
-export function installCommunity(sky: HTMLElement) {
+export function installCommunity(sky: HTMLElement, lens: HTMLElement) {
   const header = document.createElement('header');
   header.className = 'hj-community';
   header.innerHTML = `<button type="button" class="hj-brand" aria-label="关于诗词画境" aria-haspopup="dialog">诗词画境</button>
@@ -181,16 +184,27 @@ export function installCommunity(sky: HTMLElement) {
     if (opener?.isConnected) opener.focus({preventScroll:true});
     opener = null;
   });
+  // 竖屏把同一枚印放进切换栏，随星空、地图一起显隐。底部校勘独立保留。
+  const nav = header.querySelector('nav')!;
+  const placeTip = () => {
+    const hidden = !supportAvailable();
+    const host = !hidden && portrait() ? lens : nav;
+    if (tip.parentElement !== host) host.append(tip);
+    header.classList.toggle('with-tip', !hidden && host === nav);
+    if (tip.hidden !== hidden) {
+      tip.hidden = hidden;
+      if (panel.open && (opener === tip || opener === brand)) panel.close();
+    }
+  };
   const refresh = () => {
-    const canSupport = supportAvailable();
-    header.classList.toggle('with-tip', canSupport);
-    tip.hidden = !canSupport;
     if (panel.open) panel.close();
     header.hidden = !['', '#/', '#'].includes(location.hash);
     if (header.hidden) sky.classList.add('exploring');
   };
-  desktop.addEventListener('change', refresh);
+  desktop.addEventListener('change', placeTip);
+  window.addEventListener('resize', placeTip);
   window.addEventListener('hashchange', refresh);
+  placeTip();
   refresh();
   document.body.append(panel);
   sky.append(header);

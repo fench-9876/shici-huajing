@@ -109,6 +109,6 @@ sky = createWorkSky(skyHost, {
   route: h => go(h),
 });
 (window as any).__sky = sky;
-installCommunity(skyHost);
+installCommunity(skyHost, lens.element);
 window.addEventListener('hashchange', route);
 route();

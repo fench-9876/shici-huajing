@@ -1,5 +1,5 @@
 /* 镜头切换：星空 · 地图
- * 一直在左上角（“诗人星空 / 诗词地图”标题之下）；诗页打开时隐去。
+ * 横屏在标题下，竖屏在标题右侧。诗页打开时隐去。
  * 在星空上用月白，在绢上用墨色。 */
 export type LensMode = 'sky' | 'map' | 'hidden';
 
@@ -10,7 +10,7 @@ const CSS = `
 .lens-sw button { position: relative; padding: 4px 0 6px; letter-spacing: .4em; transition: color .4s; }
 .lens-sw button::after { content: ""; position: absolute; left: 0; right: .4em; bottom: 0; height: 1px; background: currentColor; opacity: 0; transform: scaleX(.3); transition: opacity .4s, transform .5s cubic-bezier(.2,.7,.2,1); }
 .lens-sw button.on::after { opacity: .7; transform: none; }
-.lens-sw i { font-style: normal; opacity: .5; }
+.lens-sw > i { font-style: normal; opacity: .5; }
 .lens-sw.ls-sky { color: rgba(225,215,190,.42); }
 .lens-sw.ls-sky button:hover { color: rgba(250,240,214,.9); }
 .lens-sw.ls-sky button.on { color: rgba(240,230,205,.85); }
@@ -30,9 +30,10 @@ export function createLens(go: (mode: 'sky' | 'map') => void, clue?: (mode: 'sky
   let cur: 'sky' | 'map' = 'sky';
   el.addEventListener('click', e => { if ((e.target as HTMLElement).closest('[data-clue]')) { e.stopPropagation(); clue?.(cur); return; } const m = (e.target as HTMLElement).closest<HTMLElement>('[data-m]')?.dataset.m as 'sky' | 'map' | undefined; if (m) go(m); });
   return {
+    element: el,
     set(mode: LensMode) {
       el.classList.toggle('hidden', mode === 'hidden');
-      if (mode !== 'hidden') { cur = mode; el.classList.toggle('ls-sky', mode === 'sky'); el.classList.toggle('ls-map', mode === 'map'); el.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.m === mode)); }
+      if (mode !== 'hidden') { cur = mode; el.classList.toggle('ls-sky', mode === 'sky'); el.classList.toggle('ls-map', mode === 'map'); el.querySelectorAll<HTMLButtonElement>('button[data-m]').forEach(b => b.classList.toggle('on', b.dataset.m === mode)); }
     },
   };
 }

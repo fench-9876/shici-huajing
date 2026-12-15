@@ -15,7 +15,7 @@
 
 ## 自愿赞赏
 
-赞赏不改变阅读权限。桌面端点击「赏」后，原地显示微信赞赏码。读诗时不加载码图。请在微信内核对收款人。本站不处理支付，也不保存付款记录。单手机流程尚未验收，触屏默认关闭。
+赞赏不改变阅读权限。桌面端的「赏」在星空右上角，手机竖屏时在「星空 · 地图」右侧。点击后才加载并显示微信赞赏码，关闭后留在原来的视图。请在微信内核对收款人。本站不处理支付，也不保存付款记录。
 
 正式站发布的码图是公开资源，任何访客都可保存。仓库不含真实图片、编码后的图像或收款密钥。请勿在提交、Issue 或截图中附上这些内容。普通构建、预览地址和派生仓库的网页不展示本项目的赞赏码。
 
@@ -24,7 +24,7 @@
 | `SUPPORT_SITE` | `VITE_SUPPORT_SITE` | 当前正式站完整 HTTPS 基址，包含项目子路径 |
 | `SUPPORT_CNB` | 可省略 | [维护者 CNB 主页](https://docs.cnb.cool/zh/sponsor.html)，随码图一起校验 |
 | `SUPPORT_DIGEST` | `VITE_SUPPORT_DIGEST` | 完整赞赏数据的 SHA-256，Makers 的正式域名与指纹在 edgeone.json 提供默认值 |
-| `SUPPORT_MOBILE` | `VITE_SUPPORT_MOBILE` | 仅在设为 1 时允许触屏设备显示 |
+| `SUPPORT_MOBILE` | `VITE_SUPPORT_MOBILE` | 留空时，触屏设备只在宽度不超过 680px 的竖屏布局显示。设为 0 关闭触屏入口，设为 1 也允许其他触屏布局显示 |
 | 工作流自动注入 | `VITE_SOURCE_COMMIT` | 可选的 40 位源码提交号 |
 
 GitHub 正式发布步骤将 JPEG 的 Base64 按顺序从 Actions Secrets `SUPPORT_QR_A`、`SUPPORT_QR_B`、`SUPPORT_QR_C` 读取，单段不超过 45,000 个字符。用 UTF-8 编码的 `JSON.stringify({profile,image})` 计算指纹，profile 为公开主页网址，image 为拼接后的 Base64。指纹、格式验证通过后才生成 `dist/support.json` 并纳入校验清单。代码检查和外部 PR 不读取码图。

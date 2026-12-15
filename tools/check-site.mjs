@@ -65,6 +65,26 @@ async function ready(page) {
   await page.waitForFunction(()=>window.__ws?.titles?.ready);
   await page.evaluate(()=>document.fonts.ready);
 }
+async function phoneSeal(page, map=false) {
+  await visible(page,'.lens-sw.'+(map?'ls-map':'ls-sky')+' .hj-tip i');
+  assert.equal(await page.locator('.hj-tip').count(),1);
+  assert.equal(await page.locator('.hj-tip').innerText(),'赏');
+  assert(await page.evaluate(map=>{
+    const box=s=>document.querySelector(s).getBoundingClientRect();
+    const title=box(map?'.mp-title':'.hj-brand'),sky=box('[data-m=sky]'),atlas=box('[data-m=map]'),seal=box('.hj-tip');
+    return title.right<=sky.left && sky.right<=atlas.left && atlas.right<=seal.left && seal.right<=innerWidth &&
+      seal.top===atlas.top && seal.width>=44 && seal.height>=44 && (map || box('.hj-edit').top>innerHeight-60);
+  },map),'竖屏赏印应在地图右侧，标题与底部校勘不受遮挡');
+}
+async function tapSeal(page, map=false) {
+  const url=page.url();
+  await page.locator('.hj-tip').tap();
+  await visible(page,'dialog[open] .hj-code img');
+  assert.equal(await page.locator('.hj-panel footer a').getAttribute('href'),sample);
+  await page.getByRole('button',{name:map?'继续看地图':'继续看星图'}).tap();
+  await page.waitForFunction(()=>!document.querySelector('.hj-code') && document.activeElement.matches('.hj-tip'));
+  assert.equal(page.url(),url);
+}
 async function coldStart(mobile){
   const p=await open({mobile,lateStyle:true});
   await ready(p);
@@ -168,7 +188,7 @@ try{
   console.log('通过：题录延迟、离开旧链接、无效编号、错误星表与无 WebGL 时改用画册。');
   process.env.VITE_SUPPORT_SITE=site;
   process.env.VITE_SUPPORT_CNB=sample;
-  process.env.VITE_SUPPORT_MOBILE='0';
+  process.env.VITE_SUPPORT_MOBILE='';
   // 测试使用已有的山水画，不使用真实赞赏码。
   const testImage=readFileSync(resolve(output,'img/now/huangshan.jpg'));
   const record=JSON.stringify({profile:sample,image:testImage.toString('base64')});
@@ -214,9 +234,25 @@ try{
   await p.close();
   const mobile=await open({mobile:true,demo:true});
   await ready(mobile);
-  await hidden(mobile,'.hj-tip');
+  await phoneSeal(mobile);
+  assert.equal(await mobile.evaluate(()=>performance.getEntriesByType('resource').some(r=>r.name.endsWith('support.json'))),false);
   await mobile.waitForFunction(()=>Number(getComputedStyle(document.querySelector('.ws-gl')).opacity)>.98);
   await picture(mobile,'phone');
+  await tapSeal(mobile);
+  await mobile.locator('[data-m=map]').tap();
+  await visible(mobile,'.mp-title');
+  await mobile.waitForFunction(()=>getComputedStyle(document.querySelector('#map-layer')).opacity==='1');
+  await phoneSeal(mobile,true);
+  await picture(mobile,'phone-map');
+  await tapSeal(mobile,true);
+  await mobile.setViewportSize({width:844,height:390});
+  await mobile.locator('.hj-tip').waitFor({state:'hidden'});
+  await mobile.setViewportSize({width:280,height:653});
+  await phoneSeal(mobile,true);
+  await mobile.locator('[data-m=sky]').tap();
+  await visible(mobile,'.hj-edit');
+  await phoneSeal(mobile);
+  await mobile.setViewportSize({width:390,height:844});
   await mobile.locator('.ws-search input').fill('李白');
   await mobile.locator('.ws-search input').press('Enter');
   await visible(mobile,'.ws-pill.on');
@@ -226,6 +262,7 @@ try{
   for (const width of [320, 360, 390, 430, 680]) {
     await mobile.setViewportSize({width,height:width===320?568:844});
     await mobile.evaluate(()=>document.fonts.ready);
+    await phoneSeal(mobile);
     assert(await mobile.locator('.ws-pill b').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'人名被裁切 '+width);
     assert(await mobile.evaluate(()=>{
       const edges=[...document.querySelectorAll('.ws-edge.on')].map(el=>el.getBoundingClientRect());
@@ -234,6 +271,7 @@ try{
     await mobile.evaluate(()=>{location.hash='#/w/14659'});
     await visible(mobile,'.ws-card.on .ws-ttl');
     await hidden(mobile,'.lens-sw');
+    await hidden(mobile,'.hj-tip');
     await mobile.waitForFunction(()=>getComputedStyle(document.querySelector('.ws-card.on')).opacity==='1');
     await mobile.evaluate(()=>document.fonts.ready);
     await picture(mobile,'phone-verse-'+width);
@@ -250,8 +288,10 @@ try{
   }
   console.log('通过：320、360、390、430、680 像素宽度的题名、纸张、正文、搜索和地平线提示。');
   await mobile.close();
-  const fork=await open({base:'https://preview.example.org/',demo:true});
-  await hidden(fork,'.hj-tip');await fork.close();
+  for(const mobile of [false,true]) {
+    const fork=await open({base:'https://preview.example.org/',demo:true,mobile});
+    await hidden(fork,'.hj-tip');await fork.close();
+  }
   const deep=await open({hash:'#/map/collection',demo:true});
   await visible(deep,'#map-layer.on');await hidden(deep,'.hj-tip');await deep.close();
   assert.deepEqual(errors,[]);
