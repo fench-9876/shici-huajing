@@ -12,7 +12,7 @@ import { chronicle } from './chronicle';
 export interface SpreadItem { id: number; year: number; title: string; dated: boolean; b: number; tier: Tier; why?: string; tail?: boolean; author?: string }
 export interface Segment { a: number; b: number; name: string; sub?: string; approx?: boolean; note?: string }
 export interface SpreadOpts {
-  kind: '人' | '事'; name: string; dates?: string; info: string;
+  kind: '人' | '事'; name: string; dates?: string; period?: string; info: string;
   y0: number; y1: number; birth?: number; segs: Segment[]; segNote?: string;
   intro?: string[]; moments?: Moment[];
   /** 三层各叫什么（图例与计数），如 ['名篇', '与生平要事相关', '其他'] */
@@ -22,7 +22,12 @@ export interface SpreadOpts {
   onOpen(id: number, sx: number): void; onClose(): void; onSearch?(q: string): void; onReset?(): void;
   quote(id: number): Promise<string>; yearText(id: number): string;
 }
-export interface SpreadApi { close(): void; setItems(items: SpreadItem[], info: string, note: string, empty?: string, tag?: string, tierNames?: [string, string, string]): void; el: HTMLElement }
+export interface SpreadApi {
+  readonly portrait: boolean;
+  el: HTMLElement;
+  close(): void;
+  setItems(items: SpreadItem[], info: string, note: string, empty?: string, tag?: string, tierNames?: [string, string, string]): void;
+}
 
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -54,7 +59,7 @@ export function openSpread(host: HTMLElement, o: SpreadOpts): SpreadApi {
   let W = 0, H = 0, dpr = 1, scroll = 0, maxScroll = 0, raf = 0, hoverK = -1, alive = true;
   let items: SpreadItem[] = [], tag = '';
   let mobileList: ReturnType<typeof chronicle> | undefined;
-  let listDirty = true;
+  let listDirty = true, mobile = false;
   // 布局结果
   let rects: { x: number; y: number; h: number; t: string; it: SpreadItem }[] = [];
   let hist: number[] = [], cols = 0, xL = 0, xR = 0, tailL = 0, tailR = 0, tailY0 = 0, tailY1 = 0;
@@ -64,15 +69,32 @@ export function openSpread(host: HTMLElement, o: SpreadOpts): SpreadApi {
   let segHit: { x0: number; x1: number; s: Segment }[] = [], momHit: { x: number; m: Moment }[] = [], hoverSeg = -1, hoverMom = -1;
   const xOf = (y: number) => xL + (y - o.y0) / Math.max(1e-6, o.y1 - o.y0) * (xR - xL);
 
+  const viewport = window.visualViewport;
+  function fitViewport() {
+    if (!mobile) return;
+    const visible = viewport && viewport.scale === 1 ? viewport : null;
+    el.style.top = (visible?.offsetTop ?? 0) + 'px';
+    el.style.height = Math.min(innerHeight, visible?.height ?? innerHeight) + 'px';
+  }
   function layout() {
+    // 部分手机的输入法会压缩整个布局视口。只有高度变化时不要把正在阅读的竖版切成桌面画布。
+    const wasMobile = mobile;
+    const typing = mobile && innerWidth === W && (H < W || !!mobileList?.page.querySelector('input:focus'));
+    mobile = portrait() || typing;
     W = innerWidth; H = innerHeight; dpr = Math.min(2, devicePixelRatio || 1);
-    if (portrait(W,H)) {
+    el.classList.toggle('sp-portrait', mobile);
+    if (mobile) {
+      fitViewport();
       if (listDirty) {
-        mobileList ??= chronicle(headEl, o);
-        mobileList(items, tierNames, noteEl.textContent || '');
+        mobileList ??= chronicle(el, o);
+        mobileList.update(items, tierNames, tag, msg?.textContent || '');
         listDirty = false;
       }
       return;
+    }
+    if (wasMobile) {
+      el.style.removeProperty('top'); el.style.removeProperty('height');
+      tip.classList.remove('on');
     }
     headBottom = headEl.getBoundingClientRect().bottom || 200;
     cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px';
@@ -105,7 +127,7 @@ export function openSpread(host: HTMLElement, o: SpreadOpts): SpreadApi {
   }
 
   function draw() {
-    if (!alive) return;
+    if (!alive || mobile) return;
     const k = T();
     c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
     const top = TOP(), segY = top - 152, axY = top - 56;
@@ -256,12 +278,15 @@ export function openSpread(host: HTMLElement, o: SpreadOpts): SpreadApi {
     el.querySelector('.sp-reset')!.addEventListener('click', () => { inp.value = ''; o.onReset?.(); });
   }
   const onResize = () => layout(); addEventListener('resize', onResize);
+  viewport?.addEventListener('resize', fitViewport);
+  viewport?.addEventListener('scroll', fitViewport);
 
   function setItems(list: SpreadItem[], inf: string, note: string, empty?: string, t = '', names?: [string, string, string]) {
     listDirty = true;
     items = list; tag = t; scroll = 0; hoverK = -1; tip.classList.remove('on');
     if (names) tierNames = names;
     info.innerHTML = inf; noteEl.textContent = note;
+    if (inp && (mobile || mobileList)) inp.value = tag;
     // 图例与计数：三层各几首（没有的层不写）
     const cnt = [0, 0, 0]; for (const it of list) cnt[it.tier - 1]++;
     tiersEl.innerHTML = list.length ? cnt.map((n, i) => n && tierNames[i] ? `<span class="t${i + 1}"><i></i>${esc(tierNames[i])} ${n.toLocaleString('en-US')} 首</span>` : '').join('') : '';
@@ -276,6 +301,13 @@ export function openSpread(host: HTMLElement, o: SpreadOpts): SpreadApi {
   requestAnimationFrame(() => el.classList.add('on'));
   return {
     el, setItems,
-    close() { alive = false; removeEventListener('resize', onResize); el.classList.remove('on'); setTimeout(() => el.remove(), 600); },
+    get portrait() { return mobile; },
+    close() {
+      alive = false; removeEventListener('resize', onResize);
+      viewport?.removeEventListener('resize', fitViewport);
+      viewport?.removeEventListener('scroll', fitViewport);
+      el.inert = true; el.classList.remove('on');
+      if (mobile) el.remove(); else setTimeout(() => el.remove(), 600);
+    },
   };
 }

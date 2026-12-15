@@ -172,9 +172,10 @@ export function createWorkSky(host: HTMLElement, opts: Opts): WorkSkyApi {
     arcTop = phone ? view.H - safe - 56 : view.H * .8;
     arcRise = phone ? Math.min(16, view.W * .03) : view.H * .13;
     view.hy = phone ? (view.H - safe - 34) / view.H : HY;
-    view.bend = phone ? arcRise / view.H : .085;
+    // 底边刻度是独立的浅弧。窄屏上平移整片星野，不让两侧的星、光雾与题名上下浮动。
+    view.bend = phone ? 0 : .085;
     drawHorizon(hz, view.W, view.H, view.dpr, phone ? safe : undefined);
-    R?.resize(view.W, view.H, view.dpr);
+    R?.resize(view.W, view.H, view.dpr, phone);
     clampView(view); dirty = labelDirty = true;
   }
   function clampView(v: { cx: number; vy: number; z: number }) {
@@ -284,6 +285,7 @@ export function createWorkSky(host: HTMLElement, opts: Opts): WorkSkyApi {
     if (!st || loadFailed) return;
     if (paused || (e.target as HTMLElement)?.tagName === 'INPUT') { if (e.key === 'Escape' && document.activeElement === input) { input.blur(); sug.classList.remove('on'); } return; }
     if (e.key === 'Escape') { if (card) closeCard(); else if (spread) closeSpread(); else if (taken) putBack(); else if (filter) clearFilter(); return; }
+    if (spread?.portrait) return;
     const step = 120 / kOf(view);
     if (e.key === 'ArrowLeft') flyTo({ cx: view.cx - step * 2 }, 500); else if (e.key === 'ArrowRight') flyTo({ cx: view.cx + step * 2 }, 500);
     else if (e.key === '+' || e.key === '=') zoomAt(view.W / 2, view.H / 2, 1.6); else if (e.key === '-') zoomAt(view.W / 2, view.H / 2, 1 / 1.6);
@@ -370,17 +372,21 @@ export function createWorkSky(host: HTMLElement, opts: Opts): WorkSkyApi {
   /* ── 标签：只给最亮的几颗，推近才多 ── */
   let bright: Int32Array = new Int32Array(0);
   const pool = new Map<number, HTMLElement>();
-  const phoneLabels = new Map<number, { dx: number; width: number }>();
+  type PhoneLabel = { dx: number; width: number };
+  let phoneLabels = new Map<number, PhoneLabel>(), labelTop = 0;
+  const fading = new Map<HTMLElement, { i: number; layout: PhoneLabel }>();
   const labelByline = (i: number) => phone && !isDated(i) ? whoText(i)
     : whoText(i) + (phone ? ' · ' : '　·　') + yearText(i);
   function chooseLabels() {
     labelDirty = false; lastLabelAt = performance.now();
     const want = taken ? 0 : phone ? (view.H < 660 ? 3 : 4) + (view.z > 5 ? 2 : 0)
       : Math.round(4 + 6 * clamp(Math.log(view.z) / Math.log(ZMAX), 0, 1)) + (filter ? 2 : 0);
-    phoneLabels.clear();
+    const previous = phoneLabels;
+    phoneLabels = new Map();
     const placed: [number, number, number, number][] = [];
     const chosen: number[] = [], series = new Set<string>();
     const top = phone ? (filter ? legend : search).getBoundingClientRect().bottom + 14 : 0;
+    labelTop = top;
     const stars = phone && filter ? filter.cons.map(i => {
       proj(view, st.x[i], st.y[i], pt);
       return { x: pt.x, y: pt.y };
@@ -403,7 +409,8 @@ export function createWorkSky(host: HTMLElement, opts: Opts): WorkSkyApi {
         if (pt.x < 8 || pt.x > view.W - 8 || pt.y < top || pt.y > arcTop - 22) return;
         // 年份、作者有时比篇名长。星在屏边时，题签可改写在左侧。
         const w = Math.min(view.W / 2 - 29, Math.max(46, [...t].length * 18.6, [...labelByline(i)].length * 12.3) + 3);
-        const y = pt.y - 15, dx = [14, -14 - w].find(off => ok(pt.x + off, y, w, 44));
+        const sides = (previous.get(i)?.dx ?? 0) < 0 ? [-14 - w, 14] : [14, -14 - w];
+        const y = pt.y - 15, dx = sides.find(off => ok(pt.x + off, y, w, 44));
         if (dx == null) return;
         phoneLabels.set(i, {dx, width:w});
         placed.push([pt.x + dx, y, w, 44]); chosen.push(i); series.add(ser); return;
@@ -431,14 +438,22 @@ export function createWorkSky(host: HTMLElement, opts: Opts): WorkSkyApi {
       cand.sort((a, b) => st.b[b] - st.b[a]); for (const i of cand.slice(0, 400)) tryAdd(i);
     }
     const keep = new Set(chosen);
-    for (const [i, el] of pool) if (!keep.has(i)) { el.classList.remove('on'); pool.delete(i); setTimeout(() => el.remove(), 600); }
+    for (const [i, el] of pool) {
+      const old = previous.get(i);
+      if (keep.has(i) && !(phone && old && old.dx !== phoneLabels.get(i)?.dx)) continue;
+      el.classList.remove('on'); pool.delete(i);
+      // 窄屏换边时让旧题签随原星淡出，否则拖动中会留下悬停的字影。
+      if (phone && old) fading.set(el, {i, layout:old});
+      setTimeout(() => { fading.delete(el); el.remove(); }, phone ? 160 : 600);
+    }
     for (const i of chosen) {
       let el = pool.get(i);
       if (!el) {
         el = document.createElement('div'); el.className = 'ws-lb' + (isFamous(st.b[i]) ? ' hi' : '');
         el.dataset.star = String(i);
         el.innerHTML = `<b>${esc(title(i))}</b><small></small>`;
-        const label = labelsEl.appendChild(el); pool.set(i, label); requestAnimationFrame(() => label.classList.add('on'));
+        const label = labelsEl.appendChild(el); pool.set(i, label);
+        requestAnimationFrame(() => { if (pool.get(i) === label) label.classList.add('on'); });
       }
       const layout = phoneLabels.get(i);
       el.style.width = layout ? layout.width + 'px' : '';
@@ -500,12 +515,16 @@ export function createWorkSky(host: HTMLElement, opts: Opts): WorkSkyApi {
     if (!best) { const q = order[0]; best = [clamp(q.x + 30, 40, view.W - 80), clamp(q.y - h / 2, yMin, Math.max(yMin, yMax)), q.i]; }
     proj(view, st.x[best[2]], st.y[best[2]], pt); nameOff = { i: best[2], dx: best[0] - pt.x, dy: best[1] - pt.y };
   }
+  function placeLabel(i: number, el: HTMLElement, label?: PhoneLabel) {
+    proj(view, st.x[i], st.y[i], pt);
+    const x = pt.x + (label?.dx ?? 9), y = pt.y - (label ? 15 : 12);
+    el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
+    el.classList.toggle('outside', !!label && (pt.x < 5 || pt.x > view.W - 5 || x < 8 ||
+      x + label.width > view.W - 8 || y < labelTop - 4 || y + 44 > arcTop - 14));
+  }
   function placeLabels() {
-    for (const [i, el] of pool) {
-      proj(view, st.x[i], st.y[i], pt);
-      const label = phoneLabels.get(i);
-      el.style.transform = `translate(${(pt.x + (label?.dx ?? 9)).toFixed(1)}px,${(pt.y - (label ? 15 : 12)).toFixed(1)}px)`;
-    }
+    for (const [i, el] of pool) placeLabel(i, el, phoneLabels.get(i));
+    for (const [el, { i, layout }] of fading) placeLabel(i, el, layout);
     if (hover >= 0) { proj(view, st.x[hover], st.y[hover], pt); hoverEl.style.transform = `translate(${(pt.x + 11).toFixed(1)}px,${(pt.y - 13).toFixed(1)}px)`; }
     if (nameOff && filter?.kind === 'ren' && !taken) {
       proj(view, st.x[nameOff.i], st.y[nameOff.i], pt); const x = pt.x + nameOff.dx, y = pt.y + nameOff.dy;
@@ -839,7 +858,7 @@ export function createWorkSky(host: HTMLElement, opts: Opts): WorkSkyApi {
   function renderPill() {
     if (!filter) { pill.classList.remove('on'); search.classList.remove('hide'); legend.classList.remove('on'); nameEl.classList.remove('on'); return; }
     const K = { ren: '人', xiang: '象', shi: '事' }[filter.kind];
-    const btn = { ren: '展开生平', shi: '展开始末', xiang: '排成一行' }[filter.kind];
+    const btn = { ren: phone && !meta.lives[filter.key] ? '查看作品' : '展开生平', shi: '展开始末', xiang: '排成一行' }[filter.kind];
     const info = phone ? cnGroup(filter.self.length) + ' 首' : filter.info;
     pill.innerHTML = `<span class="ws-k">${K}</span><b>${esc(filter.key)}</b><span class="ws-sep"></span><span class="ws-info">${info}</span>${taken || spread ? '' : `<button class="ws-takebtn">${btn}</button>`}<button class="ws-x" title="Esc" aria-label="取消筛选">×</button>`;
     pill.classList.add('on'); search.classList.add('hide');
@@ -923,8 +942,9 @@ export function createWorkSky(host: HTMLElement, opts: Opts): WorkSkyApi {
   }
   function closeSpread(now = false) {
     if (!spread) return;
+    const mobile = spread.portrait;
     spread.close(); spread = null; dimTo = 1; host.classList.remove('spreading');
-    if (card) closeCard();
+    if (card || (mobile && location.hash.startsWith('#/w/'))) closeCard();
     if (!now) renderPill(); dirty = labelDirty = true;
   }
   const spreadCommon = () => ({
@@ -965,17 +985,21 @@ export function createWorkSky(host: HTMLElement, opts: Opts): WorkSkyApi {
     const baseInfo = `${cn(ev.span[0])} — ${cn(ev.span[1])}　·　默认展出其间的名篇与后世回响中最亮的十余首；可在这一时期里寻一人`;
     const baseNames: [string, string, string] = ['其间名篇', '后世回响', ''], personNames: [string, string, string] = ['要作与名篇', '与此事相关', '同期其他'];
     const rule = linkRule(ev.link?.title, ev.link?.text), keySet = new Set(f.self);
+    let searchId = 0;
     openSpreadView({
-      kind: '事', name: ev.name, y0, y1, ...timeline(ev.phases.map(p => [p[0], p[1], p[2], p[3]]), ev.phases.map(p => p[4]), ev.intro, ev.moments), items: base(), info: baseInfo, note, tierNames: baseNames,
+      kind: '事', name: ev.name, period: cn(ev.span[0]) + ' — ' + cn(ev.span[1]), y0, y1, ...timeline(ev.phases.map(p => [p[0], p[1], p[2], p[3]]), ev.phases.map(p => p[4]), ev.intro, ev.moments), items: base(), info: baseInfo, note, tierNames: baseNames,
       poets: ev.poets, searchHint: '在这一时期里寻一人',
       onSearch: async (q: string) => {
+        const target = spread, request = ++searchId;
         const as = authorSet(q);
         if (!as) { spread?.setItems([], baseInfo, note, `没有找到「${q}」`, q); return; }
         const list: number[] = []; for (let i = 0; i < st.n; i++) if (as.set.has(st.author[i]) && st.year[i] >= ev.span[0] && st.year[i] <= ev.span[1]) list.push(i);
         if (!list.length) { spread?.setItems([], baseInfo, note, `没有找到${q}在这一时期的作品`, q); return; }
         const d = list.filter(isDated).length;
+        if (target?.portrait) target.setItems([], baseInfo, note, '', q);
         // 与此事相关：题中有事件字样，或正文中字样合计两次以上（正文按需载入）
         const texts = await Promise.all(list.map(i => loadText(i, meta.shard).then(r => r[0]).catch(() => '')));
+        if (request !== searchId || target !== spread) return;
         const items = list.map((i, k) => {
           const t = title(i) || '', tm = rule.title ? t.match(rule.title) : null;
           let why = tm ? `题中有「${tm[0]}」` : '';
@@ -984,7 +1008,7 @@ export function createWorkSky(host: HTMLElement, opts: Opts): WorkSkyApi {
         });
         spread?.setItems(items, `<em>${esc(q)}</em>　${cn(ev.span[0])} — ${cn(ev.span[1])} 年间 ${cnGroup(list.length)} 首　·　有系年 ${d} 首`, note + '　「与此事相关」按题目与正文中的字样判断，会有误收与漏收。', '', q, personNames);
       },
-      onReset: () => spread?.setItems(base(), baseInfo, note, '', '', baseNames),
+      onReset: () => { ++searchId; spread?.setItems(base(), baseInfo, note, '', '', baseNames); },
       ...spreadCommon(),
     });
   }
@@ -1044,7 +1068,7 @@ export function createWorkSky(host: HTMLElement, opts: Opts): WorkSkyApi {
   let raf = 0, lastT = 0, frames = 0, lastSig = '';
   const loop = (t: number) => {
     raf = requestAnimationFrame(loop);
-    if (paused || !R) return;
+    if (paused || !R || (spread?.portrait && pendingCard < 0)) return;
     const dt = lastT ? Math.min(.05, (t - lastT) / 1000) : .016; lastT = t; frames++;
     if (anim) {
       const u = clamp((t - anim.t0) / anim.dur, 0, 1), e = ease(u), A = anim.from, B = anim.to;
@@ -1079,7 +1103,7 @@ export function createWorkSky(host: HTMLElement, opts: Opts): WorkSkyApi {
     view.cx = xOfYear(750); view.z = 1; view.vy = 0;
     buildGrid();
     graphics = true;
-    R = new SkyRenderer(glCv, st); R.resize(view.W, view.H, view.dpr); R.setView(view, thr());
+    R = new SkyRenderer(glCv, st); R.resize(view.W, view.H, view.dpr, phone); R.setView(view, thr());
     graphics = false;
     const order = Array.from({ length: st.n }, (_, i) => i).filter(i => st.b[i] >= 140).sort((a, b) => st.b[b] - st.b[a]);
     bright = Int32Array.from(order);

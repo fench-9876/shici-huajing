@@ -129,3 +129,73 @@
 .st-clue.light .q.off { border-left-color: rgba(60,48,36,.2); background: none; } .st-clue.light .q.off b, .st-clue.light .q.off span { color: rgba(60,48,36,.4); }
 .st-clue.light .ths button { color: rgba(60,48,36,.7); border-bottom-color: rgba(60,48,36,.15); } .st-clue.light .ths button b { color: #231b15; }
 .st-clue.light .ths button:hover, .st-clue.light .ths button:hover b { color: #8a2f1c; }
+
+/* 诗页中进入的事件故事。上方的题、下方的分段和中间的图文各占一行。 */
+.st-reader,.st-chapters { display:none; }
+@media(max-width:680px) and (orientation:portrait) {
+  .st:not(.on) > .st-top { display:none; }
+  .st.on {
+    display:flex; flex-direction:column; background:#080e17; pointer-events:auto;
+    --st-side:clamp(16px,5vw,28px);
+  }
+  #story-layer.under { visibility:hidden; pointer-events:none; }
+  #story-layer.under > * { visibility:hidden; }
+  .st.on > .st-axis,.st.on > .st-clue,.st.on .st-exit::after,.st.on .st-ttl small { display:none; }
+  .st.on > .st-top {
+    position:static; flex:none; align-items:center; gap:10px; justify-content:space-between;
+    padding:var(--phone-top) var(--st-side) 6px; transition:none; white-space:normal;
+  }
+  .st.on .st-ttl { font:clamp(15px,4.4vw,19px)/1.5 var(--kai); letter-spacing:.06em; text-align:right; text-wrap:balance; }
+  .st.on button { min-height:44px; }
+  .st.on .st-exit { flex:none; font:15px var(--kai); letter-spacing:.04em; color:#e8d8b2; }
+  .st.on .st-exit::before { content:"‹ "; width:auto; height:auto; margin:0; background:none; vertical-align:baseline; }
+  .st.on > .st-reader {
+    display:block; flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; touch-action:pan-y;
+    scrollbar-width:thin; scrollbar-color:#d9c8a430 transparent; overflow-anchor:none;
+  }
+  .st-reader .st-map {
+    position:relative; inset:auto; width:100%; height:clamp(260px,78vw,440px); border:0; outline:0; box-shadow:none;
+  }
+  .st-reader .st-mh {
+    inset:0 0 auto; padding:10px var(--st-side) 15px; letter-spacing:.12em; font-size:18px;
+    mix-blend-mode:normal; background:linear-gradient(#e1ceaaed,#e1ceaa6b 65%,transparent);
+  }
+  .st-reader .st-mh small { font-size:12px; letter-spacing:.04em; margin-left:10px; }
+  .st-reader .st-mnote {
+    inset:auto 0 0; text-align:center; padding:10px 5px 6px; font:12px var(--kai);
+    color:#59432e; letter-spacing:.025em; background:linear-gradient(transparent,#decca7eb 42%);
+  }
+  .st-reader .st-card { position:relative; inset:auto; width:100%; max-height:none; background:none; display:block; border:none; box-shadow:none; }
+  .st-reader .st-card.in .st-cin > * { animation:none; }
+  .st-reader .st-cin { padding:18px var(--st-side) 26px; overflow:visible; }
+  .st-reader :is(.st-nav,.st-prog) { display:none; }
+  .st-reader .st-card::before { display:none; }
+  .st-reader .st-date { margin:0; font:14px var(--song); letter-spacing:.1em; }
+  .st-reader .st-h { font:25px/1.42 var(--kai); letter-spacing:.1em; }
+  .st-reader .st-h.long,.st-reader .st-h.poem,.st-reader .st-h.beat { font-size:22px; letter-spacing:.05em; }
+  .st-reader .st-place { font:14px/1.7 var(--kai); margin-top:3px; color:#c8bda7; }
+  .st-reader .st-text,.st-reader .st-path li,.st-reader .st-roll li {
+    font:17px/1.85 var(--kai); letter-spacing:.015em; color:#e6decd;
+  }
+  .st-reader .st-text { margin-top:13px; }
+  .st-reader .st-ppl { align-items:center; }
+  .st-reader .st-ppl span,.st-reader .st-roll li span,.st-reader .st-path li b { font:14px var(--song); letter-spacing:.05em; }
+  .st-reader .st-path li .pl { font-size:19px; }
+  .st-reader .st-path li small,.st-reader .st-ppl em,.st-reader .st-src,.st-reader cite {
+    font:13px/1.85 var(--song); color:#ada594; letter-spacing:.025em;
+  }
+  .st-reader .st-ppl em { margin:0; }
+  .st-reader .st-star,.st-reader .st-read.sm { font:16px/1.5 var(--kai); letter-spacing:.035em; }
+  .st.on > .st-chapters {
+    background:#0b131e; border-top:1px solid #d9c8a42e; padding:4px var(--st-side) var(--phone-bottom);
+    flex:none; display:flex; justify-content:space-between; align-items:center;
+    color:#e6d5b2; font:16px var(--kai);
+  }
+  .st-chapters label { position:relative; min-width:90px; line-height:44px; text-align:center; }
+  .st-chapters span { color:#bfb5a3; font:14px var(--ws-read); }
+  .st-chapters select { position:absolute; inset:0; opacity:0; width:100%; height:100%; font-size:16px; cursor:pointer; }
+  .st-chapters label:focus-within { outline:1px solid #e3c486; }
+  .st-chapters button:disabled { opacity:.38; }
+  .st-chapters:not(.person) .st-back,.st-chapters.person > :not(.st-back) { display:none; }
+  .st-chapters.person .st-back { width:100%; }
+}

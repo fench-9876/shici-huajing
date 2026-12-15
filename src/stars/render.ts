@@ -101,10 +101,11 @@ const HAZE_VS = /* glsl */`
 precision highp float;
 in vec2 position; in float aB; in float aM; in float aFl;
 ${COMMON}
-uniform float uScale; uniform float uNebula;
+uniform float uScale; uniform float uNebula; uniform float uPad;
 out vec3 vCol; out float vE;
 void main() {
   vec2 s = proj(position) * uScale;  vec2 R = uRes * uScale;
+  s.x += uPad; R.x += 2. * uPad;
   float h = hash(position * 917.), genre = mod(aM, 4.);
   float size, e;
   if (uNebula > .5) {
@@ -138,7 +139,7 @@ void main() {
 }`;
 const SKY_FS = /* glsl */`
 precision highp float; in vec2 vUv; out vec4 frag;
-uniform sampler2D uHaze, uFine; uniform float uGain, uDim, uTime; uniform vec2 uRes;
+uniform sampler2D uHaze, uFine; uniform float uGain, uDim, uTime; uniform vec2 uRes, uCrop;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void main() {
   float y = 1. - vUv.y;               // 0 顶 → 1 底
@@ -148,7 +149,8 @@ void main() {
   c = mix(c, low, smoothstep(.55, .9, y));
   c += vec3(.010, .016, .013) * smoothstep(.7, .9, y) * (1. - smoothstep(.9, 1., y));
   // 光雾：两种尺度叠加，色调映射以免密处发白
-  vec3 h = texture(uHaze, vUv).rgb * .75 + texture(uFine, vUv).rgb * .55;
+  vec2 inset = (1. - 2. * vUv.x) * uCrop;
+  vec3 h = texture(uHaze, vUv + vec2(inset.x, 0.)).rgb * .75 + texture(uFine, vUv + vec2(inset.y, 0.)).rgb * .55;
   vec3 m = 1. - exp(-h * uGain);
   c += m * vec3(.62, .66, .74) * uDim;
   // 极细的颗粒，免得渐变出现色阶
@@ -166,6 +168,9 @@ export class SkyRenderer {
   flags: Uint8Array; flAttr: THREE.BufferAttribute;
   U: Record<string, THREE.IUniform>;
   hazeDirty = true; nebula = false; scale = 1 / 4;
+  private hazePad = { value: 0 };
+  private finePad = 0;
+  private crop = new THREE.Vector2();
   constructor(public canvas: HTMLCanvasElement, st: Stars) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
     this.renderer.autoClear = false;
@@ -180,8 +185,8 @@ export class SkyRenderer {
     this.U = { uRingB: { value: 0 }, uRelB: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uDpr: { value: 1 }, uCx: { value: 0 }, uVy: { value: 0 }, uK: { value: 1 }, uBend: { value: 0 }, uZ: { value: 1 }, uThr: { value: .5 }, uTime: { value: 0 }, uFilter: { value: 0 }, uDim: { value: 1 }, uHy: { value: HY } };
     const add = { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation, depthTest: false, depthWrite: false, transparent: true, glslVersion: THREE.GLSL3 } as const;
     this.starMat = new THREE.RawShaderMaterial({ vertexShader: STAR_VS, fragmentShader: STAR_FS, uniforms: this.U, ...add });
-    this.hazeMat = new THREE.RawShaderMaterial({ vertexShader: HAZE_VS, fragmentShader: HAZE_FS, uniforms: { ...this.U, uScale: { value: this.scale }, uNebula: { value: 0 } }, ...add });
-    this.nebMat = new THREE.RawShaderMaterial({ vertexShader: HAZE_VS, fragmentShader: HAZE_FS, uniforms: { ...this.U, uScale: { value: this.scale }, uNebula: { value: 1 } }, ...add });
+    this.hazeMat = new THREE.RawShaderMaterial({ vertexShader: HAZE_VS, fragmentShader: HAZE_FS, uniforms: { ...this.U, uScale: { value: this.scale }, uNebula: { value: 0 }, uPad: { value: 0 } }, ...add });
+    this.nebMat = new THREE.RawShaderMaterial({ vertexShader: HAZE_VS, fragmentShader: HAZE_FS, uniforms: { ...this.U, uScale: { value: this.scale }, uNebula: { value: 1 }, uPad: this.hazePad }, ...add });
     this.geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
     this.points = new THREE.Points(this.geo, this.starMat); this.points.frustumCulled = false;
     this.hazePts = new THREE.Points(this.geo, this.hazeMat); this.hazePts.frustumCulled = false; this.hazeScene.add(this.hazePts);
@@ -189,19 +194,25 @@ export class SkyRenderer {
     const quad = new THREE.BufferGeometry(); quad.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 3, -1, -1, 3]), 2)); quad.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e9);
     this.blurMat = new THREE.RawShaderMaterial({ vertexShader: QUAD_VS, fragmentShader: BLUR_FS, uniforms: { uTex: { value: null }, uDir: { value: new THREE.Vector2() } }, depthTest: false, depthWrite: false, glslVersion: THREE.GLSL3 });
     const bq = new THREE.Mesh(quad, this.blurMat); bq.frustumCulled = false; this.blurScene.add(bq);
-    this.skyMat = new THREE.RawShaderMaterial({ vertexShader: QUAD_VS, fragmentShader: SKY_FS, uniforms: { uHaze: { value: null }, uFine: { value: null }, uGain: { value: 1.6 }, uDim: { value: 1 }, uTime: { value: 0 }, uRes: this.U.uRes }, depthTest: false, depthWrite: false, glslVersion: THREE.GLSL3 });
+    this.skyMat = new THREE.RawShaderMaterial({ vertexShader: QUAD_VS, fragmentShader: SKY_FS, uniforms: { uHaze: { value: null }, uFine: { value: null }, uGain: { value: 1.6 }, uDim: { value: 1 }, uTime: { value: 0 }, uRes: this.U.uRes, uCrop: { value: this.crop } }, depthTest: false, depthWrite: false, glslVersion: THREE.GLSL3 });
     const sq = new THREE.Mesh(quad, this.skyMat); sq.frustumCulled = false; sq.renderOrder = 0; this.scene.add(sq);
     this.points.renderOrder = 1; this.scene.add(this.points);
   }
   private makeRT(w: number, h: number) {
     return new THREE.WebGLRenderTarget(Math.max(2, w), Math.max(2, h), { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false });
   }
-  resize(W: number, H: number, dpr: number) {
+  resize(W: number, H: number, dpr: number, phone = false) {
     this.renderer.setPixelRatio(dpr); this.renderer.setSize(W, H, false);
     [this.rtA, this.rtB, this.rtF, this.rtF2].forEach(r => r?.dispose());
-    const w = Math.round(W * this.scale), h = Math.round(H * this.scale);
+    // 先在屏外多画出横向卷积所需的光雾，模糊后只取中间。否则屏边像素会被拉成色带。
+    // 粗、细两层的采样半径分别为 3.23 × (1.6 + 3.2 + 5) 和 3.23 × 1.2。
+    this.hazePad.value = phone ? 32 : 0;
+    this.finePad = phone ? 4 : 0;
+    const w = Math.round(W * this.scale) + this.hazePad.value * 2, h = Math.round(H * this.scale);
+    const fw = Math.round(W / 2) + this.finePad * 2;
+    this.crop.set(this.hazePad.value / w, this.finePad / fw);
     this.rtA = this.makeRT(w, h); this.rtB = this.makeRT(w, h);
-    this.rtF = this.makeRT(Math.round(W / 2), Math.round(H / 2)); this.rtF2 = this.makeRT(Math.round(W / 2), Math.round(H / 2));
+    this.rtF = this.makeRT(fw, Math.round(H / 2)); this.rtF2 = this.makeRT(fw, Math.round(H / 2));
     this.hazeDirty = true;
   }
   setView(v: View, thr: number) {
@@ -221,12 +232,14 @@ export class SkyRenderer {
       this.hazeDirty = false;
       // 粗：1/4 分辨率，大范围的光雾（与星云）
       this.hazeMat.uniforms.uScale.value = this.scale; this.nebMat.uniforms.uScale.value = this.scale;
+      this.hazeMat.uniforms.uPad.value = this.hazePad.value;
       r.setRenderTarget(this.rtA); r.setClearColor(0x000000, 1); r.clear();
       r.render(this.hazeScene, this.cam);
       if (this.nebula) r.render(this.nebScene, this.cam);
       this.blur(this.rtA, this.rtB, 1.6); this.blur(this.rtA, this.rtB, 3.2); this.blur(this.rtA, this.rtB, 5);
       // 细：1/2 分辨率，近处的颗粒感
       this.hazeMat.uniforms.uScale.value = .5;
+      this.hazeMat.uniforms.uPad.value = this.finePad;
       r.setRenderTarget(this.rtF); r.clear(); r.render(this.hazeScene, this.cam);
       this.blur(this.rtF, this.rtF2, 1.2);
       this.hazeMat.uniforms.uScale.value = this.scale;

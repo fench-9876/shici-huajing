@@ -9,9 +9,11 @@ import { byName } from '../data/people';
 import { POEMS } from '../data/poems';
 import { STEPS, STOPS, MAIN, SEAL_CH, PATH_NOTE, WAR_EVENTS, EV_BY, TH_BY, THREADS, whereAt, threadSteps, dateCN, cnY, cnN, hasDispute, disputeTag, T, type Step, type PStop } from './data';
 import type { WorkSkyApi as SkyApi } from '../stars/sky6';
+import { portrait } from '../ui/portrait';
+import { mapLabels, type LabelBox } from './mapLabels';
 
 export interface StoryApi { show(kind: 'anshi' | 't', id: string, step: number): void; hide(): void; openClue(mode: 'sky' | 'map'): void; closeClue(): void; readonly on: boolean }
-interface StoryOpts { sky(): SkyApi | null; openPoem(id: string): void; exit(): void; go(hash: string): void }
+interface StoryOpts { sky(): SkyApi | null; openPoem(id: string): void; goPerson(name: string): void; exit(): void; go(hash: string): void }
 
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -48,6 +50,36 @@ export function createStory(host: HTMLElement, opts: StoryOpts): StoryApi {
 
   let st: Story | null = null, idx = 0, shown = false, person: string | null = null;
   let MW = 0, MH = 0, dpr = 1, raf = 0, last = 0;
+  let phone = false, returnScroll = 0;
+  // 竖屏用同一段滚动区域盛放图和正文，操作栏始终留在滚动区域之外。
+  const reader = document.createElement('div'), pager = document.createElement('nav');
+  reader.className = 'st-reader'; pager.className = 'st-chapters';
+  pager.setAttribute('aria-label', '故事分段');
+  pager.innerHTML = '<button class="st-prev">‹ 上一段</button><label><span></span><select aria-label="跳至一段"></select></label>' +
+    '<button class="st-next">下一段 ›</button><button class="st-back"></button>';
+  const [prev, next, back] = pager.querySelectorAll('button');
+  const select = pager.querySelector('select')!, progress = pager.querySelector('span')!;
+  prev.onclick = () => setStep(idx - 1);
+  next.onclick = () => setStep(idx + 1);
+  back.onclick = () => showPerson(null);
+  select.onchange = () => setStep(select.selectedIndex);
+  let book: Story | null = null;
+  const mapNote = '图据今日海岸与水系示意；点小印看其人这几年的行迹';
+  function syncPager() {
+    mnote.textContent = !phone ? mapNote : '水系依今图示意　·　' + (person ? '连线只表示先后' : '点朱印看行迹');
+    if (!phone || !st) return;
+    if (book !== st) {
+      book = st;
+      select.replaceChildren(...st.steps.map((s, i) => new Option(
+        (i + 1) + '　' + dateCN(s.y, s.m) + '　' + (s.kind === 'beat' ? s.place : s.title)
+      )));
+    }
+    prev.disabled = idx === 0; next.disabled = idx === st.steps.length - 1;
+    select.selectedIndex = idx;
+    progress.textContent = (idx + 1) + ' / ' + st.steps.length + '　⌄';
+    pager.classList.toggle('person', !!person);
+    back.textContent = '‹ 回到第' + cnN(idx + 1) + '段';
+  }
 
   /* ── 故事 ── */
   const SEG_ANSHI: Seg[] = [{ a: 750.6, b: 752, w: .07, label: '乱前' }, { a: 755, b: 764, w: .82 }, { a: 766.6, b: 768.2, w: .07, label: '乱后' }];
@@ -162,7 +194,10 @@ export function createStory(host: HTMLElement, opts: StoryOpts): StoryApi {
     if (b.classList.contains('st-next')) return setStep(idx + 1);
     if (b.classList.contains('st-back')) return showPerson(null);
     if (b.dataset.who) { if (!b.dataset.nopath) showPerson(b.dataset.who); return; }
-    if (b.dataset.star) { opts.sky()?.storyLook([b.dataset.star], undefined, region()); }
+    if (b.dataset.star) {
+      if (phone) opts.goPerson(b.dataset.star);
+      else opts.sky()?.storyLook([b.dataset.star], undefined, region());
+    }
   });
   card.addEventListener('wheel', e => e.stopPropagation(), { passive: true });
 
@@ -204,19 +239,28 @@ export function createStory(host: HTMLElement, opts: StoryOpts): StoryApi {
     ovDirty = true;
   }
   const trailOf = (who: string, t: number) => (STOPS[who] || []).filter(q => q.t <= t + 1e-6);
+  function drawCities(labels?: ReturnType<typeof mapLabels>) {
+    const c = octx;
+    const busy = person || labels ? [] : [...marks.values()].filter(m => m.a > .1).map(m => clampPt(toS(m.x, m.y)));
+    for (const [n, lon, lat, tier] of CITIES) { const [x, y] = toS(...W2(lon, lat)); if (x < 6 || x > MW - 6 || y < 56 || y > MH - 26) continue; if (tier === 3 && view.z < .95 && !person) continue;
+      if (busy.some(([bx, by]) => x + 30 > bx - 14 && x - 4 < bx + 60 && Math.abs(y - by) < 16)) continue;
+      c.font = `${tier === 1 ? 14 : 12}px PoemKai, serif`;
+      if (labels && !labels.reserve(x - 5, x + 9 + c.measureText(n).width, y, 10)) continue;
+      c.globalAlpha = tier === 1 ? .78 : .58; c.fillStyle = '#3a2e24'; c.beginPath(); c.arc(x, y, tier === 1 ? 2 : 1.4, 0, 7); c.fill();
+      c.fillText(n, x + 5, y + 1); }
+    c.globalAlpha = 1;
+  }
   function drawOverlay() {
     const c = octx; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, MW, MH);
     if (!st) return;
-    const s = st.steps[idx];
+    const s = st.steps[idx], labels = phone ? mapLabels(MW, MH) : undefined;
     c.font = `13px ${getComputedStyle(document.documentElement).getPropertyValue('--kai')}`; c.textBaseline = 'middle';
-    // 地名（让开小印）
-    const busy = person ? [] : [...marks.values()].filter(m => m.a > .1).map(m => clampPt(toS(m.x, m.y)));
-    for (const [n, lon, lat, tier] of CITIES) { const [x, y] = toS(...W2(lon, lat)); if (x < 6 || x > MW - 6 || y < 56 || y > MH - 26) continue; if (tier === 3 && view.z < .95 && !person) continue;
-      if (busy.some(([bx, by]) => x + 30 > bx - 14 && x - 4 < bx + 60 && Math.abs(y - by) < 16)) continue;
-      c.globalAlpha = tier === 1 ? .78 : .58; c.fillStyle = '#3a2e24'; c.beginPath(); c.arc(x, y, tier === 1 ? 2 : 1.4, 0, 7); c.fill();
-      c.font = `${tier === 1 ? 14 : 12}px PoemKai, serif`; c.fillText(n, x + 5, y + 1); }
-    c.globalAlpha = 1;
-    if (person) { drawPersonPath(person); return; }
+    if (!labels) drawCities();
+    if (person) {
+      drawPersonPath(person, labels);
+      if (labels) drawCities(labels);
+      return;
+    }
     // 此刻之地：朱圈
     const [px, py] = toS(...W2(s.lon, s.lat)), pulse = 1 + .08 * Math.sin(performance.now() / 500);
     c.strokeStyle = 'rgba(163,65,46,.8)'; c.lineWidth = 1.3; c.beginPath(); c.arc(px, py, 15 * pulse, 0, 7); c.stroke();
@@ -228,10 +272,42 @@ export function createStory(host: HTMLElement, opts: StoryOpts): StoryApi {
       tr.forEach((q, i) => { const [x, y] = clampPt(toS(...W2(q.lon, q.lat))); i ? c.lineTo(x, y) : c.moveTo(x, y); }); const [mx, my] = clampPt(toS(m.x, m.y)); c.lineTo(mx, my); c.stroke(); c.restore(); }
     // 小印（同处者排开）
     const pts = [...marks.values()].filter(m => m.a > .02).map(m => ({ m, p: toS(m.x, m.y) }));
-    placeSeals(pts);
+    if (labels) {
+      labels.reserve(px - 18, px + 18, py, 18, true);
+      phoneSeals(pts, labels);
+      drawCities(labels);
+    } else placeSeals(pts);
   }
-  const clampPt = ([x, y]: [number, number]): [number, number] => [clamp(x, 18, MW - 60), clamp(y, 62, MH - 34)];
-  let sealHits: { who: string; x: number; y: number }[] = [];
+  const clampPt = ([x, y]: [number, number]): [number, number] => phone
+    ? [clamp(x, 19, MW - 19), clamp(y, 55, MH - 43)]
+    : [clamp(x, 18, MW - 60), clamp(y, 62, MH - 34)];
+  let sealHits: { who: string; x: number; y: number; box?: LabelBox }[] = [];
+  function phoneSeals(pts: { m: Mark; p: [number, number] }[], labels: ReturnType<typeof mapLabels>) {
+    const c = octx;
+    sealHits = [];
+    c.save(); c.font = '13px PoemSong, serif'; c.lineJoin = 'round';
+    const seals = pts.flatMap(({ m, p: [px, py] }) => {
+      if (!m.ta) return [];
+      const name = m.who + (m.dead ? '·卒' : px < 0 || px > MW || py < 0 || py > MH ? '·图外' : '');
+      const pos = labels.seal(px, py, c.measureText(name).width);
+      if (!pos) return [];
+      if (Math.hypot(pos.x - px, pos.y - py) > 14) {
+        c.globalAlpha = m.a * .6; c.strokeStyle = '#883923'; c.lineWidth = 1;
+        c.beginPath(); c.moveTo(px, py); c.lineTo(pos.x, pos.y); c.stroke();
+      }
+      return [{ ...pos, m, name }];
+    });
+    for (const { m, name, x, y, left, box } of seals) {
+      const spr = sealSprite(SEAL_CH[m.who] || m.who[0], 21, m.dead ? 'pale' : 'solid', dpr * 2), css = 21 + SEAL_MARGIN * 2;
+      c.globalAlpha = m.a; c.globalCompositeOperation = 'multiply'; c.drawImage(spr, x - css / 2, y - css / 2, css, css);
+      c.globalCompositeOperation = 'source-over'; c.fillStyle = '#2b221b'; c.textAlign = left ? 'right' : 'left';
+      c.lineWidth = 4; c.strokeStyle = 'rgba(224,207,173,.9)';
+      const tx = x + (left ? -15 : 15);
+      c.strokeText(name, tx, y); c.fillText(name, tx, y);
+      sealHits.push({ who: m.who, x, y, box });
+    }
+    c.restore();
+  }
   function placeSeals(pts: { m: Mark; p: [number, number] }[]) {
     const c = octx, S = 20; sealHits = [];
     const groups: { x: number; y: number; ms: Mark[] }[] = [];
@@ -258,48 +334,82 @@ export function createStory(host: HTMLElement, opts: StoryOpts): StoryApi {
       });
     }
   }
-  function drawPersonPath(who: string) {
+  function drawPersonPath(who: string, labels?: ReturnType<typeof mapLabels>) {
     const c = octx, stops = STOPS[who] || [];
     const P = stops.map(q => clampPt(toS(...W2(q.lon, q.lat))));
+    if (!P.length) return;
+    if (labels) for (const [x, y] of P) labels.reserve(x - 6, x + 6, y, 6, true);
     c.save(); c.strokeStyle = 'rgba(150,52,34,.75)'; c.lineWidth = 1.5; c.lineJoin = 'round'; c.beginPath(); P.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.stroke(); c.restore();
     // 同处的站合并标注年份
     const done: { x: number; y: number; n: number }[] = [];
     stops.forEach((q, i) => { const [x, y] = P[i];
       c.fillStyle = q.poem ? '#a3412e' : '#f1e6cf'; c.strokeStyle = '#8a3a28'; c.lineWidth = 1.2;
       if (q.poem) { c.fillRect(x - 4, y - 4, 8, 8); } else { c.beginPath(); c.arc(x, y, 3.4, 0, 7); c.fill(); c.stroke(); }
+      if (labels) {
+        // 题目与史料在图下逐站列全，图上只在有空位的方向标年。
+        const year = cnY(q.y);
+        c.font = '12px PoemSong, serif'; c.lineWidth = 3; c.strokeStyle = '#e0cfad'; c.fillStyle = '#5a2a1c';
+        const w = c.measureText(year).width;
+        for (const tx of [x + 9, x - w - 9]) {
+          if (!labels.reserve(tx - 2, tx + w + 2, y, 9)) continue;
+          c.strokeText(year, tx, y); c.fillText(year, tx, y); break;
+        }
+        return;
+      }
       const d = done.find(o => Math.hypot(o.x - x, o.y - y) < 6); const k = d ? ++d.n : 0; if (!d) done.push({ x, y, n: 0 });
       c.fillStyle = '#5a2a1c'; c.font = '10.5px PoemSong, serif'; c.lineWidth = 3; c.lineJoin = 'round'; c.strokeStyle = 'rgba(214,200,166,.9)';
       const lab = cnY(q.y).slice(1) + (q.poem && POEMS[q.poem] ? `　《${POEMS[q.poem].title.length > 6 ? POEMS[q.poem].title.slice(0, 5) + '…' : POEMS[q.poem].title}》` : '');
       c.strokeText(lab, x + 8, y - 8 + k * 13); c.fillText(cnY(q.y).slice(1) + (q.poem && POEMS[q.poem] ? `　《${POEMS[q.poem].title.length > 6 ? POEMS[q.poem].title.slice(0, 5) + '…' : POEMS[q.poem].title}》` : ''), x + 8, y - 8 + k * 13); });
+    if (labels) return;
     // 人印在末站
     const [x, y] = P[P.length - 1]; if (x != null) { const spr = sealSprite(SEAL_CH[who] || who[0], 22, 'solid', dpr * 2), css = 22 + SEAL_MARGIN * 2; c.save(); c.globalCompositeOperation = 'multiply'; c.drawImage(spr, x - css / 2 - 16, y - css / 2 + 16, css, css); c.restore(); }
   }
   function fitPerson(who: string) {
-    const P = (STOPS[who] || []).map(q => W2(q.lon, q.lat)).filter(([x, y]) => x > BOX.x0 - 40 && y > BOX.y0 - 40);
+    const P = (STOPS[who] || []).map(q => W2(q.lon, q.lat)).filter(([x, y]) => phone || (x > BOX.x0 - 40 && y > BOX.y0 - 40));
+    if (!P.length) return;
     const xs = P.map(p => p[0]), ys = P.map(p => p[1]); const w = Math.max(...xs) - Math.min(...xs) + 120, h = Math.max(...ys) - Math.min(...ys) + 120;
-    setView((Math.max(...xs) + Math.min(...xs)) / 2 + 20, (Math.max(...ys) + Math.min(...ys)) / 2, Math.min(fitZ(w, h), 2.2));
+    setView((Math.max(...xs) + Math.min(...xs)) / 2 + (phone ? 0 : 20), (Math.max(...ys) + Math.min(...ys)) / 2, Math.min(fitZ(w, h), 2.2));
   }
   function showPerson(who: string | null) {
+    if (phone && !person && who) returnScroll = reader.scrollTop;
+    if (phone) sealHits = [];
     person = who; mapEl.classList.toggle('person', !!who);
     if (who) { fitPerson(who); opts.sky()?.storyLook([who], undefined, region()); mh.innerHTML = `${esc(who)}<small>行迹　${cnY((STOPS[who] || [])[0]?.y ?? 755)} — ${cnY((STOPS[who] || []).slice(-1)[0]?.y ?? 763)}</small>`; }
     else { const v = viewForStep(st!.steps[idx]); setView(v.cx, v.cy, v.z); lookSky(); headMap(); }
-    renderCard(); ovDirty = true;
+    renderCard(); ovDirty = true; syncPager();
+    if (phone) reader.scrollTop = who ? 0 : returnScroll;
   }
   function headMap() { if (!st) return; const s = st.steps[idx]; mh.innerHTML = `${st.kind === 'anshi' ? '行迹图' : esc(st.title)}<small>${dateCN(s.y, s.m).replace('　旧历', ' · ')}</small>`; }
-  ovc.addEventListener('pointermove', e => { const r = ovc.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; ovc.style.cursor = sealHits.some(h => Math.hypot(h.x - x, h.y - y) < 13) ? 'pointer' : 'default'; });
-  ovc.addEventListener('click', e => {
+  function hitSeal(e: MouseEvent) {
     const r = ovc.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
-    const h = sealHits.find(h => Math.hypot(h.x - x, h.y - y) < 13);
+    return sealHits.find(({box, x: sx, y: sy}) => box
+      ? x >= box.left && x <= box.right && y >= box.top && y <= box.bottom
+      : Math.hypot(sx - x, sy - y) < 13);
+  }
+  ovc.addEventListener('pointermove', e => { ovc.style.cursor = hitSeal(e) ? 'pointer' : 'default'; });
+  ovc.addEventListener('click', e => {
+    const h = hitSeal(e);
     if (h) showPerson(person === h.who ? null : h.who); else if (person) showPerson(null);
   });
-  mnote.textContent = '图据今日海岸与水系示意；点小印看其人这几年的行迹';
 
   function resize() {
+    const isPhone = portrait();
+    if (phone !== isPhone) {
+      phone = isPhone; sealHits = [];
+      if (phone) {
+        host.insertBefore(reader, axis); host.insertBefore(pager, axis);
+        reader.append(mapEl, card);
+      } else {
+        host.insertBefore(card, axis); host.insertBefore(mapEl, axis);
+        reader.remove(); pager.remove();
+      }
+    }
     MW = mapEl.clientWidth; MH = mapEl.clientHeight; dpr = Math.min(window.devicePixelRatio || 1, 2);
     for (const c of [ovc]) { c.width = Math.round(MW * dpr); c.height = Math.round(MH * dpr); c.style.width = MW + 'px'; c.style.height = MH + 'px'; }
     base.style.width = MW + 'px'; base.style.height = MH + 'px';
     R.resize(MW, MH, dpr); baseDirty = true; ovDirty = true;
-    buildAxis();
+    syncPager();
+    if (!phone) buildAxis();
   }
 
   /* ── 步进 ── */
@@ -308,14 +418,15 @@ export function createStory(host: HTMLElement, opts: StoryOpts): StoryApi {
   function lookSky() { if (!st) return; const s = st.steps[idx]; opts.sky()?.storyLook(s.people, s.ev?.id, region()); }
   function setStep(i: number, first = false) {
     if (!st) return; i = clamp(i, 0, st.steps.length - 1);
-    const changed = i !== idx || first; idx = i; person = null; mapEl.classList.remove('person');
+    const changed = i !== idx || first || !!person; idx = i; person = null; mapEl.classList.remove('person');
     if (!changed) return;
     history.replaceState(null, '', `${st.hash}/${idx + 1}`);
     card.classList.remove('in'); void card.offsetWidth;
     renderCard(); card.classList.add('in'); cin.scrollTop = 0;
     const v = viewForStep(st.steps[idx]); setView(v.cx, v.cy, v.z, first);
     targets(); if (first) for (const m of marks.values()) { m.x = m.tx; m.y = m.ty; }
-    markAxis(!first); headMap(); lookSky();
+    if (phone) { reader.scrollTop = 0; syncPager(); } else markAxis(!first);
+    headMap(); lookSky();
   }
 
   /* ── 每帧 ── */
@@ -331,17 +442,28 @@ export function createStory(host: HTMLElement, opts: StoryOpts): StoryApi {
     if (baseDirty) { baseDirty = false; ovDirty = true;
       const ov: Overlay = { w1: 1, w2: 0, w3: 0, lines: [], boxes: [] };
       R.draw({ cx: view.cx, cy: view.cy, z: view.z, f: 1, W: MW, H: MH, dpr, ox: -view.cx * view.z, oy: -view.cy * view.z } as View, ov); }
-    if (ovDirty || !person) { ovDirty = false; drawOverlay(); }
+    if (ovDirty || (!phone && !person)) { ovDirty = false; drawOverlay(); }
   }
 
   /* ── 键 ── */
   window.addEventListener('keydown', e => {
-    if (!shown || document.querySelector('#poem-layer.on')) return;
+    if (!shown || document.querySelector('#poem-layer.on') || e.target === select) return;
     if (e.key === 'ArrowRight') { e.preventDefault(); setStep(idx + 1); }
     else if (e.key === 'ArrowLeft') { e.preventDefault(); setStep(idx - 1); }
     else if (e.key === 'Escape') { if (person) showPerson(null); else opts.exit(); }
   });
-  window.addEventListener('resize', () => { if (shown) resize(); });
+  window.addEventListener('resize', () => {
+    if (!shown || !st) return;
+    const wasPhone = phone;
+    resize();
+    if (phone || wasPhone) {
+      if (person) fitPerson(person);
+      else {
+        const v = viewForStep(st.steps[idx]);
+        setView(v.cx, v.cy, v.z, true);
+      }
+    }
+  });
   $('.st-exit').addEventListener('click', () => opts.exit());
   host.addEventListener('pointerdown', e => { if (!(e.target as HTMLElement).closest('.st-clue, [data-clue]')) closeClue(); });
 

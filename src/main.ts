@@ -11,7 +11,7 @@ import { createMap, type MapApi } from './map/map';   // 诗词地图（#/map）
 import { createLens } from './ui/lens';
 import { createStory } from './story/story';         // 故事线（#/story/…）
 import { stepOfEvent } from './story/data';
-import { watchKeyboard } from './ui/portrait';
+import { portrait, watchKeyboard } from './ui/portrait';
 import './portrait.css';
 
 watchKeyboard();
@@ -27,6 +27,7 @@ const storyHost = document.createElement('div'); storyHost.id = 'story-layer'; m
 const story = createStory(storyHost, {
   sky: () => null,   // 旧的诗人星空已由作品星空取代；故事线仍可从 #/story/… 进入
   openPoem: id => { backHash = location.hash; go('#/poem/' + id); },
+  goPerson: name => { pendingPerson = name; go('#/'); },
   exit: () => go('#/'),
   go: h => go(h),
 });
@@ -67,6 +68,13 @@ function routeMap(): boolean {
 
 function go(hash: string) { if (location.hash !== hash) location.hash = hash; else route(); }
 
+// 竖版故事独占整屏，避免后台星空继续绘制或同时响应翻页键。
+function syncStorySky() {
+  if (story.on && portrait()) sky?.pause();
+  else sky?.resume();
+}
+addEventListener('resize', () => { if (story.on && !closePoem) syncStorySky(); });
+
 function route() {
   const m = location.hash.match(/^#\/poem\/([\w-]+)/);
   if (m) {
@@ -89,7 +97,7 @@ function route() {
     if (closePoem) { closePoem(); closePoem = null; }
     poemHost.classList.remove('on'); storyHost.classList.remove('under');
     if (!routeMap()) {
-      sky?.resume();
+      syncStorySky();
       const w = location.hash.match(/^#\/w\/(\d+)/);
       if (w) sky?.openWork(+w[1]); else sky?.closeCard();
     }

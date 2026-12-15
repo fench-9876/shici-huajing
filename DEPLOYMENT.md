@@ -33,7 +33,7 @@
 使用 Playwright 浏览器测试前，可执行 `npx playwright-core install chromium webkit`，或用 `SITE_BROWSER` 指定对应浏览器的可执行文件。
 
 - 本地运行 `npm run build`，再分别执行 `npm run test:site` 和 `npm run test:site -- --webkit`。测试涵盖移动端、慢网、图形加速不可用、校勘及赞赏显示范围。请用不含赞赏设置的构建做基线测试。
-- 在同一份构建上运行 `npm run test:portrait` 和 `npm run test:portrait -- --webkit`。两种浏览器都模拟手机点按、切换横竖屏，检查地平线、诗页、地图与看图后的返回位置。Chromium 另测多点触控和滑动。附加 `--shots` 可在 `shots/portrait/` 查看截图。发布后可用 `npm run test:portrait -- --live` 检查 GitHub Pages。
+- 在同一份构建上运行 `npm run test:portrait` 和 `npm run test:portrait -- --webkit`。两种浏览器都模拟手机点按、软键盘压缩视口、切换横竖屏，检查星空曲率、年表与作品的阅读位置、事件搜索、故事分段和行迹、诗页、地图与看图后的返回位置。Chromium 另测多点触控和横移时的星点高度。附加 `--shots` 可在 `shots/portrait/` 查看截图。发布后可用 `npm run test:portrait -- --live` 检查 GitHub Pages。
 - 上线后执行 `npm run test:live`。默认验收 GitHub Pages，可以通过 `SITE_URL` 传入以斜杠结尾的 HTTPS 站点地址。若已开放赞赏，另传入 `VITE_SUPPORT_CNB` 核对公开链接。测试会读《枫桥夜泊》、翻画册、实际下载并核对原图，不点击站外链接，也不会提交表单。
 - 同一提交、换行、环境变量与构建工具版本下，可用 `npm run test:live -- --compare` 逐项比较本地与线上清单。清单用来发现文件差异，不能代替对来源和修改历史的审核。
 

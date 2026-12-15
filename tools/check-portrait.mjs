@@ -68,7 +68,7 @@ async function sky(){
       return {rise:view.H*view.bend,ground:row.some((v,i)=>i%4===3&&v>150),collisions,
         aligned:R.U.uHy.value===view.hy&&R.U.uBend.value===view.bend};
     });
-    assert(layout.rise<=16&&!layout.ground&&!layout.collisions&&layout.aligned,w+' 星空 '+JSON.stringify(layout));
+    assert(layout.rise===0&&!layout.ground&&!layout.collisions&&layout.aligned,w+' 星空 '+JSON.stringify(layout));
   }
   await shot('sky');
   const star=await first('.ws-lb.on').getAttribute('data-star');
@@ -78,6 +78,11 @@ async function sky(){
     assert(page.url().endsWith('#/w/'+star));await tap('.ws-card.on .ws-x');await gone('.ws-card');
   }else{await tap('.pm-back');await gone('.pm-root');}
   if(client){
+    const track=()=>page.evaluate(i=>window.__ws.proj(Number(i)),star);
+    const before=await track();
+    await gesture(292,410,-164,0);
+    const after=await track();
+    assert(before.x-after.x>120&&Math.abs(before.y-after.y)<.01,'横移时星位高度应保持不变');
     const z=await page.evaluate(()=>window.__ws.view.z);
     await gesture(195,385,65,0,true);
     assert(await page.evaluate(()=>window.__ws.view.z)>z*1.5,'双指放大星空');
@@ -88,27 +93,75 @@ async function sky(){
     await tap('.ws-sug.on [data-n="0"]');await wait('.ws-pill.on .ws-takebtn');
     assert.equal(await first('.ws-pill b').textContent(),term);
   };
-  await search('李白');await tap('.ws-takebtn');await wait('.sp-works button');
-  await tap('.sp-chronicle summary');await wait('.sp-chronicle details[open] li');
+  const works='.sc-tabs [data-tab=works]',bio='.sc-tabs [data-tab=timeline]';
+  const offset=s=>first(s).evaluate(e=>e.scrollTop);
+  const closeBook=async()=>{await tap('.sc-back');await gone('.ws-spread');await tap('.ws-pill .ws-x');};
+  const checkBook=async()=>{
+    await wait('.sc-book');
+    const good=await page.evaluate(()=>{
+      const box=s=>document.querySelector(s).getBoundingClientRect();
+      const top=box('.sc-head'),tabs=box('.sc-tabs'),body=box('.sc-body:not([hidden])');
+      return top.bottom<=tabs.top+1&&tabs.bottom<=body.top+1&&body.bottom<=innerHeight+1&&
+        !document.querySelector('.sp-head').offsetWidth&&
+        [...document.querySelectorAll('.sc-body:not([hidden]),.sc-title,.sc-tabs')].every(e=>e.scrollWidth<=e.clientWidth+1);
+    });
+    assert(good,'竖版标题、分栏与正文应各占一行，无横向溢出或桌面重叠');
+  };
+  await search('李白');await tap('.ws-takebtn');await wait('.sc-years li');
+  await checkBook();await shot('life');
   if(client){
     await gesture(198,620,2,-190);
-    assert(await first('.sp-head').evaluate(e=>e.scrollTop>40),'生平应可上下滑读');
+    assert(await offset('.sc-timeline')>40,'生平应可上下滑读');
   }
-  await tap('.sp-chronicle summary');await tap('.sp-chronicle [data-tier="1"]');
-  await tap('.sp-works button');await wait('.ws-card.on,.pm-root');
+  await first('.sc-timeline').evaluate(e=>e.scrollTop=340);
+  await tap(works);await checkBook();await tap('.sc-filters [data-tier="1"]');
+  await tap('.sc-next');assert(await page.locator('.sp-works button').count()>40,'可继续读后面的作品');
+  const poem=page.locator('.sp-works button').nth(42);
+  await poem.scrollIntoViewIfNeeded();
+  const reading=await offset('.sc-library');
+  await poem.tap();await wait('.ws-card.on,.pm-root');
   await tap('.ws-card.on .ws-x,.pm-root .pm-back');await gone('.ws-card,.pm-root');
-  await tap('.sp-back');await gone('.ws-spread');await tap('.ws-pill .ws-x');
-  await search('安史之乱');await tap('.ws-takebtn');await wait('.sp-chronicle');
-  await first('.sp-find input').fill('杜甫');await first('.sp-find input').press('Enter');
+  assert(Math.abs(await offset('.sc-library')-reading)<3,'读诗返回目录位置不变');
+  await tap(bio);assert(Math.abs(await offset('.sc-timeline')-340)<3,'返回年表位置不变');
+  await tap(works);assert(Math.abs(await offset('.sc-library')-reading)<3,'返回分类位置不变');
+  await closeBook();
+  await search('安史之乱');await tap('.ws-takebtn');await wait('.sc-years li');
+  await size(320,568);await checkBook();await shot('event');await tap(works);
+  const input=first('.sc-find input');
+  if(!live){
+    // 截留第一次全文请求，确保重置确实发生在搜索仍未结束的时候。
+    const delayed='**/data/text/*.bin';
+    const gate=Promise.withResolvers();
+    await page.route(delayed,async route=>{await gate.promise;await route.fallback();},{times:1});
+    const pending=page.waitForResponse(delayed);
+    try{
+      await tap('.sc-poets [data-p=杜甫]');
+      assert.match(await first('.sc-status').textContent(),/正在查找/);
+      await tap('.sc-reset');
+    }finally{gate.resolve();}
+    await pending;await pause(350);
+    assert.match(await first('.sc-status').textContent(),/后世回响/,'旧结果不能覆盖重置后的目录');
+  }
+  await input.fill('杜甫');
+  await size(320,278);await checkBook();await shot('event-input');
+  await input.press('Enter');await size(320,568);
   await page.waitForFunction(()=>document.querySelector('.sp-works button')?.textContent.includes('杜甫'));
-  await tap('.sp-back');await gone('.ws-spread');await tap('.ws-pill .ws-x');
+  await checkBook();await shot('event-search');
+  await input.fill('古今無此人');await tap('.sc-find button');await wait('.sc-empty');
+  await gone('.sp-works button');await input.fill('');await wait('.sp-works button');
+  await tap('.sc-poets [data-p=杜甫]');await tap('.sc-reset');
+  await size(1280,800);await wait('.sp-head');await gone('.sc-book');
+  assert.equal(await page.evaluate(()=>window.__ws.view.bend),.085,'横版仍使用穹顶曲率');
+  await size(390,844);await checkBook();assert.equal(await input.inputValue(),'');
+  assert((await first('.sc-status').textContent()).includes('后世回响'),'已重置的搜索不会被旧结果覆盖');
+  await closeBook();
   await search('月');await tap('.ws-takebtn');await wait('.ws-row .ws-tk');
   if(client){
     await gesture(296,497,-184,0);
     assert(await first('.ws-row').evaluate(e=>e.scrollLeft>50),'意象应可左右滑读');
   }
   await tap('.ws-back');await tap('.ws-pill .ws-x');
-  console.log('通过星空浅弧、地景、标题点选、诗人、事件和意象');
+  console.log('通过星空平移、地景、标题点选、年表、分类与返回、输入法、事件搜索与意象');
 }
 async function checkImage(photo){
   const mode=photo?'.ma-photo':'.ma-quiet';
@@ -240,12 +293,45 @@ async function poemPages(){
     await gesture(58,308,205,-2);
     assert(await strip.evaluate(el=>el.scrollLeft < -50),'从右到左滑读长卷');
   }
-  await tap('.pm-ctxbtn');await wait('.pm-root.ctx-on');await tap('.pm-cx-x');
-  await tap('.pm-back');await gone('.pm-root');
+  await tap('.pm-ctxbtn');await wait('.pm-root.ctx-on');await tap('.pm-cx-go[data-t=event]');
+  await gone('.pm-root');await wait('.st-reader');
   console.log('通过短屏诗碑、横卷和背景资料');
 }
+async function stories(){
+  const pager=first('.st-chapters select');
+  const jump=async n=>{await pager.selectOption({index:n-1});assert(page.url().endsWith('/'+n));};
+  const top=()=>first('.st-reader').evaluate(e=>e.scrollTop);
+  const layout=async()=>{
+    const boxes=await page.evaluate(()=>{
+      const rect=s=>document.querySelector(s).getBoundingClientRect();
+      const title=rect('.st-top'),body=rect('.st-reader'),bar=rect('.st-chapters'),
+        map=rect('.st-map'),article=rect('.st-card'),reader=document.querySelector('.st-reader');
+      return title.bottom<=body.top+1&&body.bottom<=bar.top+1&&bar.bottom<=innerHeight+1&&
+        map.bottom<=article.top+1&&reader.scrollWidth<=reader.clientWidth+1&&rect('.st-axis').height===0;
+    });
+    assert(boxes,'故事标题、地图、正文、翻页栏互不遮挡');
+  };
+  await jump(1);await layout();assert(await first('.st-chapters .st-prev').isDisabled());
+  await tap('.st-chapters .st-next');assert(page.url().endsWith('/2'));
+  await jump(6);await pause(850);await shot('story');
+  const who=first('.st-pp:not([data-nopath])');
+  await who.scrollIntoViewIfNeeded();const old=await top();
+  await who.tap();await wait('.st-path');await layout();assert.equal(await top(),0);
+  await pause(980);await shot('story-person');
+  await tap('.st-chapters .st-back');assert(Math.abs(await top()-old)<3,'返回行迹前的位置');
+  await jump(12);await layout();
+  await tap('.st-read');await wait('.pm-root.ready');await gone('.st-reader');
+  await tap('.pm-back');await gone('.pm-root');await wait('.st-reader');
+  assert(page.url().endsWith('/12'),'读诗返回原段落');
+  await size(1280,800);await wait('.st-axis');await gone('.st-reader');
+  await size(390,844);await wait('.st-reader');await layout();
+  await go('#/story/t/dufu-libai/1');await wait('.st.thread');await layout();
+  await tap('.st-pp[data-who=杜甫]');await tap('.st-star');await gone('.st-reader');
+  await wait('.ws-pill.on .ws-takebtn');assert.equal(await first('.ws-pill b').textContent(),'杜甫');
+  console.log('通过诗页进入故事、选段、行迹、返回、横竖屏切换和星空定位');
+}
 try{
-  await sky();await mapAndAlbum();await mapSheets();await poemPages();
+  await sky();await mapAndAlbum();await mapSheets();await poemPages();await stories();
   assert.deepEqual(errors,[]);
 }catch(e){
   await shot('failure');
