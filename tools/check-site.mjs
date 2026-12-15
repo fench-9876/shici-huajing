@@ -10,7 +10,7 @@ const output=resolve('dist'), capture=process.argv.includes('--shots');
 const shots=resolve('shots/site');
 if(capture)mkdirSync(shots,{recursive:true});
 const site='https://example.org/shici-huajing/';
-const sample='https://cnb.cool/users/example';
+const sample='https://cnb.cool/u/cnb.Test_012-ab';
 const engine=process.argv.includes('--webkit')?webkit:chromium;
 const bin=process.env.HOME+'/Library/Caches/ms-playwright/chromium_headless_shell-1217/chrome-headless-shell-mac-arm64/chrome-headless-shell';
 const browser=await engine.launch({

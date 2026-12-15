@@ -16,8 +16,9 @@ export function cnbDestination(profile: string, site: string, page: URL): string
     const path = (value: string) => value.replace(/\/index\.html$/, '/').replace(/\/$/, '');
     if (deployment.origin !== page.origin || path(deployment.pathname) !== path(page.pathname)
         || deployment.search || deployment.hash || deployment.username || deployment.password) return null;
+    // CNB 的个人主页使用 /u/用户标识，保留个人路径的旧写法，拒绝顶层组织和仓库。
     if (destination.origin !== 'https://cnb.cool' || destination.username || destination.password
-        || destination.search || destination.hash || !/^\/(?:users?\/)?@?[a-z0-9][a-z0-9_.-]{0,99}\/?$/i.test(destination.pathname)) return null;
+        || destination.search || destination.hash || !/^\/(?:u|users?)\/@?[a-z0-9][a-z0-9_.-]{0,99}\/?$/i.test(destination.pathname)) return null;
     return destination.href;
   } catch {
     return null;
