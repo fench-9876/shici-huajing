@@ -1,16 +1,21 @@
 import './community.css';
-import { project, cnbDestination, correction, type Reading } from './publication';
+import { project, cnbDestination, correction, isSupportSite, readSupport, type Reading } from './publication';
 
 // 只有部署者配置了公开主页且当前网址匹配时才呈现。预览、离线与普通分支默认关闭。
 const env = import.meta.env;
-const cnb = cnbDestination(env.VITE_SUPPORT_CNB || '', env.VITE_SUPPORT_SITE || '', new URL(location.href));
+const site = env.VITE_SUPPORT_SITE || '';
+const page = new URL(location.href);
+const cnb = cnbDestination(env.VITE_SUPPORT_CNB || '', site, page);
+const digest = env.VITE_SUPPORT_DIGEST || '';
+const direct = isSupportSite(site, page) && /^[a-f0-9]{64}$/.test(digest);
 const desktop = matchMedia('(hover: hover) and (pointer: fine)');
-const supportAvailable = () => Boolean(cnb && (desktop.matches || env.VITE_SUPPORT_MOBILE === '1'));
+const supportAvailable = () => Boolean((direct || cnb) && (desktop.matches || env.VITE_SUPPORT_MOBILE === '1'));
 const source = /^[a-f\d]{40}$/.test(env.VITE_SOURCE_COMMIT || '')
   ? project + '/tree/' + env.VITE_SOURCE_COMMIT : project;
 
 let panel: HTMLDialogElement;
 let opener: HTMLElement | null = null;
+let pending: AbortController | undefined;
 type Pane = 'about' | 'review' | 'support';
 
 function link(label: string, url: string) {
@@ -22,6 +27,52 @@ function link(label: string, url: string) {
   return a;
 }
 
+async function openCode(content: HTMLElement, foot: HTMLElement) {
+  const controller = new AbortController();
+  pending = controller;
+  const status = document.createElement('p');
+  status.role = 'status';
+  status.textContent = '正在核对赞赏码…';
+  const frame = document.createElement('div');
+  frame.className = 'hj-code';
+  frame.append(status);
+  content.append(frame);
+  const profileLink = (url: string) => {
+    if (!foot.querySelector('a')) foot.append(link('CNB 主页 ↗', url));
+  };
+  if (cnb) profileLink(cnb);
+  const timeout = setTimeout(() => controller.abort(), 10000);
+  try {
+    const onMakers = page.origin === 'https://www.shici-huajing.cn';
+    const path = onMakers ? './api/support' : './support.json';
+    const res = await fetch(path, {credentials:'omit', redirect:'error', referrerPolicy:'no-referrer', signal: controller.signal});
+    if (!res.ok || !res.headers.get('content-type')?.includes('application/json')) throw Error();
+    const card = await readSupport(await res.arrayBuffer(), digest, site, page);
+    if (cnb && card.profile !== cnb) throw Error();
+    const img = new Image();
+    img.alt = '诗词画境维护者的微信赞赏码';
+    img.src = card.src;
+    await img.decode();
+    if (controller.signal.aborted || pending !== controller || !panel.open) return;
+    profileLink(card.profile);
+    frame.replaceChildren(img);
+    status.textContent = '微信扫一扫，核对收款人后自愿赞赏。';
+    content.append(status);
+  } catch {
+    if (pending !== controller || !panel.open) return;
+    frame.classList.add('unavailable');
+    status.textContent = cnb ? '赞赏码暂不可用。也可前往 CNB 主页，点击「赞赏」。' : '赞赏码暂不可用，请稍后再试。';
+  } finally {
+    clearTimeout(timeout);
+    if (pending === controller) pending = undefined;
+  }
+}
+
+function cancelCode() {
+  pending?.abort();
+  pending = undefined;
+}
+
 function show(pane: Pane, reading?: Reading, trigger?: HTMLElement) {
   if (pane === 'support' && !supportAvailable()) return;
   // Safari 不一定会在鼠标点击按钮时移动焦点，记录真正的入口。
@@ -29,6 +80,8 @@ function show(pane: Pane, reading?: Reading, trigger?: HTMLElement) {
   const title = panel.querySelector('h2')!;
   const content = panel.querySelector<HTMLElement>('.hj-copy')!;
   const foot = panel.querySelector('footer')!;
+  cancelCode();
+  panel.classList.toggle('hj-support', pane === 'support' && direct);
   content.replaceChildren();
   foot.replaceChildren();
   function paragraph(value: string) {
@@ -75,10 +128,14 @@ function show(pane: Pane, reading?: Reading, trigger?: HTMLElement) {
     foot.append(link('在 GitHub 校勘 ↗', draft.href));
   } else {
     title.textContent = '赞赏诗词画境';
-    paragraph('喜欢这片星空，欢迎支持维护者整理诗词、查证出处。所有作品始终免费阅读。');
-    paragraph('将另开 CNB 维护者主页。请点「赞赏」，核对收款人后用微信扫码，金额自愿。本站不收集付款信息。');
     button('继续看星图', () => panel.close());
-    foot.append(link('前往 CNB 赞赏 ↗', cnb!));
+    if (direct) {
+      paragraph('感谢你支持诗词整理与校勘。阅读始终免费。');
+      void openCode(content, foot);
+    } else {
+      paragraph('打开 CNB 主页，点击「赞赏」，用微信扫码并核对收款人。阅读始终免费。');
+      foot.append(link('前往 CNB 赞赏 ↗', cnb!));
+    }
   }
   if (!panel.open) panel.showModal();
   title.focus({preventScroll:true});
@@ -119,6 +176,8 @@ export function installCommunity(sky: HTMLElement) {
   panel.addEventListener('keydown', e => e.stopPropagation());
   panel.addEventListener('close', () => {
     if (panel.open) return;
+    cancelCode();
+    panel.querySelector('.hj-code')?.remove();
     if (opener?.isConnected) opener.focus({preventScroll:true});
     opener = null;
   });

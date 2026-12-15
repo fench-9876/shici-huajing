@@ -15,16 +15,23 @@
 
 ## 自愿赞赏
 
-赞赏不改变阅读权限。只接受维护者确认过的 [CNB 个人主页](https://docs.cnb.cool/zh/sponsor.html)。赞赏码在本人 CNB 个人设置管理，本站不存储二维码、付款记录或账户密钥。启用前检查托管方用途限制、主页身份、未登录访问以及收款人显示。单手机流程没有验证时不要打开移动端开关。
+赞赏不改变阅读权限。桌面端点击「赞赏」或「赏」后，原地显示微信赞赏码。读诗时不加载码图。请在微信内核对收款人。本站不处理支付，也不保存付款记录。单手机流程尚未验收，触屏默认关闭。
+
+正式站发布的码图是公开资源，任何访客都可保存。仓库不含真实图片、编码后的图像或收款密钥。请勿在提交、Issue 或截图中附上这些内容。普通构建、预览地址和派生仓库的网页不展示本项目的赞赏码。
 
 | GitHub Actions 仓库变量 | Makers 生产环境变量 | 用途 |
 | --- | --- | --- |
 | `SUPPORT_SITE` | `VITE_SUPPORT_SITE` | 当前正式站完整 HTTPS 基址，包含项目子路径 |
-| `SUPPORT_CNB` | `VITE_SUPPORT_CNB` | 维护者公开的 CNB 主页地址 |
+| `SUPPORT_CNB` | 可省略 | [维护者 CNB 主页](https://docs.cnb.cool/zh/sponsor.html)，随码图一起校验 |
+| `SUPPORT_DIGEST` | `VITE_SUPPORT_DIGEST` | 完整赞赏数据的 SHA-256，Makers 的正式域名与指纹在 edgeone.json 提供默认值 |
 | `SUPPORT_MOBILE` | `VITE_SUPPORT_MOBILE` | 仅在设为 1 时允许触屏设备显示 |
 | 工作流自动注入 | `VITE_SOURCE_COMMIT` | 可选的 40 位源码提交号 |
 
-只在选定的正式环境填写公开值。所有前端变量都会编译进网页，请勿填写密钥。GitHub 修改变量后，在 Actions 对 main 手动运行工作流。Makers 修改后重新部署生产环境。需停用时先在 CNB 删除赞赏码，再清空变量、重建并检查网页。
+GitHub 正式发布步骤将 JPEG 的 Base64 按顺序从 Actions Secrets `SUPPORT_QR_A`、`SUPPORT_QR_B`、`SUPPORT_QR_C` 读取，单段不超过 45,000 个字符。用 UTF-8 编码的 `JSON.stringify({profile,image})` 计算指纹，profile 为公开主页网址，image 为拼接后的 Base64。指纹、格式验证通过后才生成 `dist/support.json` 并纳入校验清单。代码检查和外部 PR 不读取码图。
+
+腾讯云的 [Edge Function](edge-functions/api/support.js) 只为正式 HTTPS 主机提供 `/api/support`，从 GitHub Pages 取同一份发布数据。浏览器核对指纹后才显示图片。该接口未开启时，普通静态站可只用主页模式，或关闭赞赏。发布时不要将图片、付款信息或凭据放进任何 VITE 变量。
+
+更换时同步更新 Actions Secrets、GitHub 的公开指纹和腾讯云构建配置，重新发布两个站点。在 CNB 更换或删除图片不会同步修改网站副本。要停用，请清除 GitHub 的 SUPPORT_DIGEST 与 SUPPORT_CNB，移除模板中的正式站指纹及相应的 Makers 变量，重新部署并检查两站。若要同时停用 CNB，另在其个人设置删除图片。已有访客保存的副本无法收回。
 
 本地 `npm run test:site` 使用独立的虚拟站点验证显示规则，拦截全部外部访问，不会发起付款。
 
@@ -34,7 +41,7 @@
 
 - 本地运行 `npm run build`，再分别执行 `npm run test:site` 和 `npm run test:site -- --webkit`。测试涵盖移动端、慢网、图形加速不可用、校勘及赞赏显示范围。请用不含赞赏设置的构建做基线测试。
 - 在同一份构建上运行 `npm run test:portrait` 和 `npm run test:portrait -- --webkit`。两种浏览器都模拟手机点按、软键盘压缩视口、切换横竖屏，检查星空曲率、年表与作品的阅读位置、事件搜索、故事分段和行迹、诗页、地图与看图后的返回位置。Chromium 另测多点触控和横移时的星点高度。附加 `--shots` 可在 `shots/portrait/` 查看截图。发布后可用 `npm run test:portrait -- --live` 检查 GitHub Pages。
-- 上线后执行 `npm run test:live`。默认验收 GitHub Pages，可以通过 `SITE_URL` 传入以斜杠结尾的 HTTPS 站点地址。若已开放赞赏，另传入 `VITE_SUPPORT_CNB` 核对公开链接。测试会读《枫桥夜泊》、翻画册、实际下载并核对原图，不点击站外链接，也不会提交表单。
+- 上线后执行 `npm run test:live`。默认验收 GitHub Pages，可以通过 `SITE_URL` 传入以斜杠结尾的 HTTPS 站点地址。若已开放赞赏，另传入 `VITE_SUPPORT_CNB` 核对公开链接，传入 `VITE_SUPPORT_DIGEST` 同时检查码图、主页、按需加载及缩小后的入口。测试会读《枫桥夜泊》、翻画册、下载并核对原图，不点击站外链接，也不会提交表单。
 - 同一提交、换行、环境变量与构建工具版本下，可用 `npm run test:live -- --compare` 逐项比较本地与线上清单。清单用来发现文件差异，不能代替对来源和修改历史的审核。
 
 在 macOS 或 Linux 上复现**未启用赞赏**的 GitHub Pages 构建，先切换到要核对的提交，使用项目锁定的 Node.js 和依赖。保留三个空字符串，与工作流设置一致。

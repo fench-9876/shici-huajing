@@ -1,5 +1,5 @@
 {
   "installCommand": "npm ci --ignore-scripts --no-fund --no-audit",
-  "buildCommand": "npm test && npm run build",
+  "buildCommand": "npm test && VITE_SUPPORT_SITE=\"${VITE_SUPPORT_SITE-https://www.shici-huajing.cn/}\" VITE_SUPPORT_DIGEST=\"${VITE_SUPPORT_DIGEST-3348b137f2a9aabe16b9603cd334e61d5f979a2ee5be32054754b2ab9de780f4}\" npm run build",
   "outputDirectory": "./dist"
 }

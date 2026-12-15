@@ -1,7 +1,8 @@
 // 用本地构建模拟项目子路径和正式网址。所有网络请求拦截在测试内，绝不打开真实收款页。
 import { chromium, webkit } from 'playwright-core';
 import { build } from 'vite';
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { resolve, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import assert from 'node:assert/strict';
@@ -120,14 +121,23 @@ try{
   process.env.VITE_SUPPORT_SITE=site;
   process.env.VITE_SUPPORT_CNB=sample;
   process.env.VITE_SUPPORT_MOBILE='0';
+  // 测试使用已有的山水画，不使用真实赞赏码。
+  const testImage=readFileSync(resolve(output,'img/now/huangshan.jpg'));
+  const record=JSON.stringify({profile:sample,image:testImage.toString('base64')});
+  process.env.VITE_SUPPORT_DIGEST=createHash('sha256').update(record).digest('hex');
   await build({logLevel:'error',build:{outDir:fixture,copyPublicDir:false,emptyOutDir:false}});
+  writeFileSync(resolve(fixture,'support.json'),record);
   const p=await open({demo:true});
   await ready(p);
   await visible(p,'.hj-tip span');
   await hidden(p,'.hj-tip i');
   await p.waitForFunction(()=>Number(getComputedStyle(document.querySelector('.ws-gl')).opacity)>.98);
   await picture(p,'first');
+  assert.equal(await p.locator('.hj-code img').count(),0);
+  assert.equal(await p.evaluate(()=>performance.getEntriesByType('resource').some(r=>r.name.endsWith('support.json'))),false);
   await p.locator('.hj-tip').click();
+  await visible(p,'.hj-code img');
+  assert.ok(await p.locator('.hj-code img').evaluate(el=>el.complete && el.naturalWidth>0));
   assert.equal(await p.locator('.hj-panel footer a').getAttribute('href'),sample);
   assert.equal(await p.locator('.hj-panel footer a').getAttribute('target'),'_blank');
   await picture(p,'support');
@@ -143,6 +153,12 @@ try{
   const box=await p.locator('.hj-tip').boundingBox();
   assert.ok(box.width>=44 && box.height>=44);
   await picture(p,'explore');
+  await p.route('**/support.json',route => route.fulfill({json:{profile:sample,image:'bad'}}));
+  await p.locator('.hj-tip').click();
+  await visible(p,'.hj-code.unavailable');
+  assert.equal(await p.locator('.hj-code img').count(),0);
+  assert.equal(await p.locator('.hj-panel footer a').getAttribute('href'),sample);
+  await p.keyboard.press('Escape');
   await p.evaluate(()=>{location.hash='#/poem/fengqiao'});
   await visible(p,'.pm-root .hj-review');
   await hidden(p,'.hj-tip');

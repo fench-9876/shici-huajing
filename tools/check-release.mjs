@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, lstatSync, writeFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { resolve } from 'node:path';
+import { cnbDestination } from '../src/ui/publication.ts';
 
 const root=resolve('dist');
 const read=key=>readFileSync(resolve(root,key));
@@ -16,6 +17,19 @@ const allow=new Set(['index.html','credits.html','seal.svg','atlas.json','img/CR
   ...['AGPL-3.0','poetry-license','three','noto','wenkai','zhimang'].map(n=>'licenses/'+n+'.txt'),
   ...['map-ext','map-kai','wenkai','song-400','song-600','xing'].map(n=>'fonts/'+n+'.woff2'),
   ...['stele-blur','stele-s','reeds-s','lushan-s','kuimen-autumn','hanshi-poem'].map(n=>'img/'+n+'.jpg')]);
+// 只在正式发布步骤合成。二维码分片不进入 Vite、源码或测试产物。
+if (process.argv.includes('--support')) {
+  const { VITE_SUPPORT_CNB: profile, VITE_SUPPORT_SITE: site, VITE_SUPPORT_DIGEST: digest } = process.env;
+  assert(site && profile && cnbDestination(profile,site,new URL(site))===profile,'请核对正式网址与赞赏主页');
+  const image = ['A','B','C'].map(s => process.env['SUPPORT_QR_'+s] || '').join('');
+  const jpeg = Buffer.from(image,'base64');
+  assert(jpeg.length > 0 && jpeg.toString('base64') === image && jpeg.readUInt16BE(0) === 0xffd8
+    && jpeg.readUInt16BE(jpeg.length-2) === 0xffd9, '缺少有效的 JPEG 赞赏码');
+  const record = JSON.stringify({profile,image});
+  assert(record.length <= 180000 && createHash('sha256').update(record).digest('hex') === digest,'赞赏码或主页指纹不符');
+  writeFileSync(resolve(root,'support.json'),record);
+  allow.add('support.json');
+}
 for (const [,file] of read('fonts/x/slices.css').toString().matchAll(/url\("\.\/((?:kai|song)-\d+\.woff2)"\)/g)) allow.add('fonts/x/'+file);
 const meta=json('data/meta.json'), atlas=json('atlas.json'), stars=read('data/stars.bin');
 assert.equal(stars.toString('ascii',0,4),'STAR');

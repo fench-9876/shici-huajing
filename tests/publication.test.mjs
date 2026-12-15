@@ -1,10 +1,44 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cnbDestination, correction, project } from '../src/ui/publication.ts';
+import { createHash } from 'node:crypto';
+import { cnbDestination, correction, project, readSupport } from '../src/ui/publication.ts';
+import { onRequestGet } from '../edge-functions/api/support.js';
 
 const profile = 'https://cnb.cool/users/test-maintainer';
 const site = 'https://example.org/shici-huajing/';
 const current = new URL(site + '?next=https://other.example#/w/2026');
+
+test('赞赏码和收款主页一起验证。拒绝被替换的图片、网址、预览站和截断内容', async () => {
+  const bytes = (value) => new TextEncoder().encode(JSON.stringify(value)).buffer;
+  const card = { profile, image: '/9j/2Q==' };
+  const data = bytes(card);
+  const sha = raw => createHash('sha256').update(new Uint8Array(raw)).digest('hex');
+  const pin = sha(data);
+  assert.equal((await readSupport(data,pin,site,current)).profile,profile);
+  await assert.rejects(readSupport(data,pin,site,new URL('https://preview.example.org/')));
+  await assert.rejects(readSupport(data.slice(0,8),pin,site,current));
+  for (const changed of [{...card,profile:profile+'2'}, {...card,image:'/9j/FQ=='}]) {
+    await assert.rejects(readSupport(bytes(changed),pin,site,current));
+  }
+  for (const bad of [{...card,profile:'https://evil.invalid/'}, {...card,image:'<svg/>'}]) {
+    const raw=bytes(bad);
+    await assert.rejects(readSupport(raw,sha(raw),site,current));
+  }
+});
+
+test('腾讯云仅为 HTTPS 正式网址提供赞赏图，不转发请求头、参数或认证信息', async t => {
+  const mocked=t.mock.method(globalThis, 'fetch', async () => Response.json({ok:true}));
+  const request = url => onRequestGet({request:new Request(url,{headers:{Cookie:'test=example'}})});
+  for (const url of ['http://www.shici-huajing.cn/api/support', 'https://preview.edgeone.dev/api/support',
+    'https://www.shici-huajing.cn/api/support?profile=changed']) {
+    assert.equal((await request(url)).status,404);
+  }
+  assert.equal(mocked.mock.callCount(),0);
+  assert.equal((await request('https://www.shici-huajing.cn/api/support')).status,200);
+  assert.deepEqual(mocked.mock.calls[0].arguments, ['https://fench-9876.github.io/shici-huajing/support.json',{redirect:'manual'}]);
+  mocked.mock.mockImplementation(async () => new Response('<html>'));
+  assert.equal((await request('https://www.shici-huajing.cn/api/support')).status,503);
+});
 
 test('CNB /u/ 个人主页保留大小写，根域和项目路径分别匹配', () => {
   const user = 'https://cnb.cool/u/cnb.Test_012-ab';

@@ -2,6 +2,13 @@
 <html lang="zh-Hans">
 <head>
 <meta charset="utf-8">
+<script>
+if (location.origin === 'http://www.shici-huajing.cn') {
+  const secure = new URL(location.href);
+  secure.protocol = 'https:';
+  location.replace(secure.href);
+}
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" type="image/svg+xml" href="/seal.svg">
 <meta name="description" content="诗词画境，一颗星是一篇作品。寻诗人、循意象、翻开诗词地图，在山水画中读诗。">

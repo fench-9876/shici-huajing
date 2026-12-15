@@ -10,6 +10,13 @@
 !/DEPLOYMENT.md
 !/index.html
 !/edgeone.json
+!/edge-functions/
+/edge-functions/*
+!/edge-functions/api/
+/edge-functions/api/*
+!/edge-functions/api/support.js
+**/support.json
+**/appreciate.jpeg
 !/vite.config.ts
 !/package.json
 !/package-lock.json

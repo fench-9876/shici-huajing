@@ -44,12 +44,32 @@ try {
   assert.match(source, /^https:\/\/github\.com\/fench-9876\/shici-huajing(?:\/tree\/[0-9a-f]{40})?$/);
   console.log('主页与星图已载入，共', n, '篇。源码', source);
   await page.keyboard.press('Escape');
-  if (process.env.VITE_SUPPORT_CNB) {
+  if (process.env.VITE_SUPPORT_CNB || process.env.VITE_SUPPORT_DIGEST) {
+    const clicked = [];
+    page.on('request',r=>{if(/\/(?:api\/support|support\.json)$/.test(r.url())) clicked.push(r.url());});
+    assert.equal(await page.evaluate(()=>performance.getEntriesByType('resource').some(r=>/\/(?:api\/support|support\.json)$/.test(r.name))),false);
     await page.locator('.hj-tip').click();
-    assert.equal(await page.locator('.hj-panel footer a').getAttribute('href'), process.env.VITE_SUPPORT_CNB);
+    if (process.env.VITE_SUPPORT_DIGEST) {
+      const img=page.locator('.hj-code img');
+      await img.waitFor({timeout:16000});
+      assert.equal(clicked.length,1);
+      const info=await img.evaluate(el=>[el.naturalWidth,el.naturalHeight,el.getBoundingClientRect().width]);
+      assert.ok(info[0]>0 && info[1]>0 && info[2]>=200);
+      const bytes=Buffer.from((await img.getAttribute('src')).split(',')[1],'base64');
+      const profile=await page.locator('.hj-panel footer a').getAttribute('href');
+      assert.equal(hash(JSON.stringify({profile,image:bytes.toString('base64')})),process.env.VITE_SUPPORT_DIGEST);
+      if (process.env.CHECK_QR_SHA) assert.equal(hash(bytes),process.env.CHECK_QR_SHA);
+      console.log('单击展示赞赏码，原图指纹和主页均匹配。尺寸', info.join(' / '));
+    }
+    if (process.env.VITE_SUPPORT_CNB) assert.equal(await page.locator('.hj-panel footer a').getAttribute('href'), process.env.VITE_SUPPORT_CNB);
     await page.keyboard.press('Escape');
     await page.keyboard.press('+');
     await page.locator('.hj-tip i').waitFor();
+    if (process.env.VITE_SUPPORT_DIGEST) {
+      await page.locator('.hj-tip').click();
+      await page.locator('.hj-code img').waitFor({timeout:16000});
+      await page.keyboard.press('Escape');
+    }
   } else {
     assert.equal(await page.locator('.hj-tip').isVisible(), false, '若正式站已开启赞赏，请提供 VITE_SUPPORT_CNB 核对链接');
   }

@@ -29,6 +29,17 @@ jobs:
           VITE_SUPPORT_SITE: ${{ github.event_name != 'pull_request' && vars.SUPPORT_SITE || '' }}
           VITE_SUPPORT_CNB: ${{ github.event_name != 'pull_request' && vars.SUPPORT_CNB || '' }}
           VITE_SUPPORT_MOBILE: ${{ github.event_name != 'pull_request' && vars.SUPPORT_MOBILE || '' }}
+          VITE_SUPPORT_DIGEST: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && !github.event.repository.fork && vars.SUPPORT_DIGEST || '' }}
+      - name: 发布已核对的微信赞赏码
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && !github.event.repository.fork && vars.SUPPORT_DIGEST != ''
+        run: node tools/check-release.mjs --support
+        env:
+          VITE_SUPPORT_CNB: ${{ vars.SUPPORT_CNB }}
+          VITE_SUPPORT_SITE: ${{ vars.SUPPORT_SITE }}
+          VITE_SUPPORT_DIGEST: ${{ vars.SUPPORT_DIGEST }}
+          SUPPORT_QR_A: ${{ secrets.SUPPORT_QR_A }}
+          SUPPORT_QR_B: ${{ secrets.SUPPORT_QR_B }}
+          SUPPORT_QR_C: ${{ secrets.SUPPORT_QR_C }}
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && !github.event.repository.fork
         with:
